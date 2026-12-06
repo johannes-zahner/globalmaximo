@@ -1,0 +1,14 @@
+{
+  "name": "Globalmaximo",
+  "short_name": "Globalmaximo",
+  "lang": "de",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f2c63",
+  "theme_color": "#0f2c63",
+  "start_url": "./index.html",
+  "icons": [
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

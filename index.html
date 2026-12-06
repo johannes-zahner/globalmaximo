@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Globalmaximo">
+<meta name="theme-color" content="#0f2c63">
+<title>Globalmaximo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="gc"><circle cx="20" cy="20" r="17"/></clipPath></defs><circle cx="20" cy="20" r="17" fill="#3d8fd6"/><g clip-path="url(#gc)"><path d="M6 9c5-3 9 0 11 4s-2 6 1 9-1 8-5 9-9-4-9-9 0-10 2-13z" fill="#5fb548"/><path d="M24 6c5 1 9 4 11 9-3 0-6 2-7 5s-5 2-6-1 0-6 2-8z" fill="#f2c230"/><path d="M26 25c3-1 7 0 8 3s-2 7-5 7-5-3-5-5 0-4 2-5z" fill="#f39a2b"/></g><circle cx="20" cy="20" r="17" fill="none" stroke="#fff" stroke-width="2"/><ellipse cx="14" cy="12" rx="5" ry="3" fill="#fff" opacity=".35"/></svg>
+      <span>Globalmaximo</span>
+    </div>
+    <div class="cat" id="cat"></div>
+    <div class="top-actions" id="topActions" hidden>
+      <span class="round" id="roundLabel"></span>
+      <button type="button" class="ghost" id="btnView" aria-pressed="false">Weltkarte</button>
+      <button type="button" class="ghost" id="btnRules">Regeln</button>
+      <button type="button" class="ghost" id="btnNew">Neues Spiel</button>
+    </div>
+  </header>
+
+  <section id="setup" class="setup" hidden aria-labelledby="setupTitle">
+    <div class="box">
+      <div class="box-text">
+        <h1 id="setupTitle">Globalmaximo</h1>
+        <p class="lead">Länderkarten liegen aus, ein Rad bestimmt die Kategorie der Runde. Reihum legt jeder sein Zahlenplättchen auf ein freies Land und tippt, auf welchem Rang es landet. Volltreffer bringt 2 Felder, einen Rang daneben 1 Feld. Alle 2 Felder wartet eine Hürde: Land auf der Karte finden oder Hauptstadt nennen. Wer zuerst Feld 30 erreicht, gewinnt.</p>
+        <fieldset class="field">
+          <legend>Wie viele spielen mit?</legend>
+          <div class="seg" id="countSeg" role="radiogroup" aria-label="Anzahl Spieler"></div>
+        </fieldset>
+        <div class="names" id="names"></div>
+        <fieldset class="field">
+          <legend>Mit welchen Kategorien spielt ihr? <span class="muted" id="catCount"></span> <button type="button" class="linkbtn" id="catAll">Alle wählen</button></legend>
+          <div class="catgrid" id="catPick" role="group" aria-label="Kategorien wählen"></div>
+          <p class="muted fine">Auf dem Spielplan dreht sich ein Rad mit diesen Kategorien jede Runde ein Feld weiter.</p>
+        </fieldset>
+        <fieldset class="field">
+          <legend>Karten pro Runde</legend>
+          <div class="seg-row"><div class="seg" id="cardSeg" role="radiogroup" aria-label="Karten pro Runde"></div><span class="muted" id="cardNote"></span></div>
+        </fieldset>
+        <fieldset class="field">
+          <legend>Länder</legend>
+          <div class="seg-row"><div class="seg wide" id="scopeSeg" role="radiogroup" aria-label="Länder"></div><span class="muted" id="scopeNote"></span></div>
+        </fieldset>
+        <fieldset class="field">
+          <legend>Hürden</legend>
+          <div class="seg-row"><div class="seg wide" id="modeSeg" role="radiogroup" aria-label="Hürden"></div><span class="muted" id="modeNote"></span></div>
+        </fieldset>
+        <div class="setup-actions">
+          <button type="button" class="btn primary big" id="btnStart">Spiel starten</button>
+          <button type="button" class="btn big" id="btnResume" hidden>Weiterspielen</button>
+          <span class="muted" id="poolInfo"></span>
+        </div>
+      </div>
+      <div class="fan" id="fan" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <main id="game" class="game" hidden>
+    <ol class="players" id="players" aria-label="Spielstand"></ol>
+    <div class="table" id="table">
+      <div class="board" id="board"><div class="bsvg" id="bsvg"></div><div class="inside" id="inside"><div class="wheel" id="wheel" role="img"></div><div class="cards" id="cards"></div></div><div class="pieces" id="pieces"></div></div>
+    </div>
+    <section class="tray" id="tray" aria-label="Aktionen"></section>
+  </main>
+</div>
+
+<div class="overlay" id="quiz" data-modal hidden>
+  <div class="dialog quiz" role="dialog" aria-modal="true" aria-labelledby="quizTitle" id="quizBox"></div>
+</div>
+
+<div class="sr-only" id="say" role="status" aria-live="polite"></div>
+
+<div class="overlay" id="rules" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <h2 id="rulesTitle">So wird gespielt</h2>
+    <ol class="rules">
+      <li><b>Fünf (oder vier) Länder</b> werden zufällig gezogen. Das <b>Kategorien-Rad</b> auf dem Spielplan zeigt, worum es diese Runde geht (zum Beispiel Einwohner oder höchster Berg); jede Runde dreht es sich ein Feld weiter. Gesucht ist die Reihenfolge der Länder: <b>Rang 1</b> hat den höchsten Wert, der letzte Rang den niedrigsten.</li>
+      <li><b>Reihum</b> wählt jeder ein noch freies Land und legt ein Zahlenplättchen darauf. Ein Land kann nur einer belegen, dieselbe Zahl dürfen mehrere legen.</li>
+      <li>Hat der letzte Spieler getippt, werden die Karten <b>umgedreht und sortiert</b>.</li>
+      <li><b>Genau richtig:</b> 2 Felder vor. <b>Einen Rang daneben:</b> 1 Feld. Sonst bleibt man stehen.</li>
+      <li>Jede Runde beginnt der nächste Spieler.</li>
+      <li><b>Hürden</b> liegen zwischen Feld 2 und 3, 4 und 5 und so weiter. Wer dorthin kommt, bleibt davor stehen und bekommt eine neue Karte. Die Reihenfolge ist fest: 1. Hürde Land finden, 2. Hürde Hauptstadt, 3. Hürde Land finden und so weiter.
+        <span class="rule-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.3" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M14.7 14.7 20.6 20.6" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg><b>Lupe:</b> das Land auf der Weltkarte finden und seine Nummer antippen.</span>
+        <span class="rule-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 20.8h22V22.5H1zM2 13h3.2v7.8H2zM5.9 7.2h2.9v13.6H5.9zM6.8 7.2l.55-3.6.55 3.6zM9.6 15h4.8v5.8H9.6zM10.2 12.6h3.6V15h-3.6zM10 12.6a2 2 0 0 1 4 0zM11.75 8.3h.5v2.4h-.5zM15.2 10h3.1v10.8h-3.1zM18.9 14.2h3.1v6.6h-3.1z"/></svg><b>Skyline:</b> die Hauptstadt eintippen.</span>
+        In der <b>einfachen Version</b> sind alle Hürden „Land finden“.
+        Richtig: die restlichen Schritte gehen. Falsch: vor der Hürde stehen bleiben und nächste Runde neu versuchen. Bei Streit entscheidet der Tisch.</li>
+      <li><b>Ziel</b> ist Feld 30. Man muss es nicht genau treffen. Kommen mehrere in derselben Runde an, gewinnen sie gemeinsam.</li>
+      <li>Der Balken auf der Rückseite zeigt den Wert auf einer Skala über alle Länder, der Strich markiert Deutschland zum Vergleich.</li>
+      <li>Die Karten liegen mitten auf dem Spielplan. Mit <b>Weltkarte</b> oben blendet man sie kurz aus.</li>
+    </ol>
+    <p class="muted">Testversion: 196 Länder (alle UNO-Staaten, dazu Kosovo, Taiwan und Palästina), alle mit einer Nummer auf der Karte, 12 Kategorien. Auf dem Startbildschirm wählt man die 156 bekannteren Länder (ab 3 Mio. Einwohner, in Europa oder mit mindestens 2 Mio. Touristen im Jahr) oder alle 196.</p>
+    <div class="dialog-actions"><button type="button" class="btn primary" data-close>Verstanden</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="confirmNew" hidden>
+  <div class="dialog small" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">Neues Spiel beginnen?</h2>
+    <p>Das laufende Spiel wird beendet, der Punktestand geht verloren.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Abbrechen</button>
+      <button type="button" class="btn primary" id="btnConfirmNew">Neues Spiel</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/map.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
