@@ -2093,6 +2093,10 @@
       render();
     }
   }
+  /* Offline: Service Worker speichert das ganze Spiel (mit Flaggen) auf dem Gerät */
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* egal */ }); });
+  }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
 }
