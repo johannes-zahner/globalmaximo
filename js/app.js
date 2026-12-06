@@ -1,4 +1,4 @@
-/* Globalmaximo – Oberfläche (Pass-and-Play auf einem iPad). */
+/* Globalmaximo – Oberfläche: Pass-and-Play auf einem iPad oder online (jedes Gerät spielt seine Figuren). */
 {
   'use strict';
   const L = window.GlobalmaximoLogic;
@@ -32,10 +32,14 @@
   const freshDraft = () => ({ count: 3, names: ['', '', '', '', ''], cards: 5, categories: ALL_CATS.slice(), easy: false, scope: 'main' });
 
   // peek: Karten kurz ausblenden, um die Weltkarte zu sehen · anim: Figuren laufen gerade
-  const S = { moving: null, anim: false, peek: false, screen: 'setup', draft: freshDraft(), game: null, sel: null, busy: false, gen: 0, lockUntil: 0, shown: null, quiz: null, layout: null };
+  const S = { online: null, localGame: null, rejoin: null, connecting: false, toastT: 0, moving: null, anim: false, peek: false, screen: 'setup', draft: freshDraft(), game: null, sel: null, busy: false, gen: 0, lockUntil: 0, shown: null, quiz: null, layout: null };
 
   /* ---------- Speichern ---------- */
-  const snapshot = () => ({ draft: S.draft, game: S.game, screen: S.screen, quiz: S.quiz && S.quiz.step === 'result' ? S.quiz : null });
+  /* Online liegt der Spielstand in Firebase; lokal merkt sich das Gerät nur den Raum-Code.
+     Ein laufendes Spiel auf diesem Gerät (S.localGame) bleibt dabei erhalten. */
+  const snapshot = () => (S.online
+    ? { draft: S.draft, game: S.localGame, screen: 'setup', quiz: null, online: { code: S.online.code } }
+    : { draft: S.draft, game: S.game, screen: S.screen, quiz: S.quiz && S.quiz.step === 'result' ? S.quiz : null, online: S.rejoin ? { code: S.rejoin } : null });
   function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch (e) { /* privat / voll */ } }
   function load() { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }
   function cleanDraft(d) {
@@ -104,7 +108,14 @@
   const valueText = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n} ${big ? big + ' ' : ''}${c.unit}`; };
   const player = (id) => S.game.players[id];
   const symName = (p) => `<span class="sym" aria-hidden="true">${pal(p.color).sym}</span>${esc(p.name)}`;
-  const locked = () => S.busy || performance.now() < S.lockUntil;
+  const locked = () => S.busy || performance.now() < S.lockUntil || !!(S.online && S.online.acting);
+  /* Online spielt jedes Gerät seine eigenen Figuren; eine Figur ohne Gerät darf jeder spielen. */
+  const seatOf = (id) => (S.online && S.online.doc ? S.online.doc.seats[id] : null);
+  const isMine = (id) => !!S.online && seatOf(id) === S.online.me;
+  const canAct = (id) => !S.online || id == null || seatOf(id) == null || seatOf(id) === S.online.me;
+  /* Figur gehört einem anderen Gerät, das gerade nicht verbunden ist: dann darf man sie übernehmen. */
+  const seatGone = (id) => !!S.online && !!seatOf(id) && seatOf(id) !== S.online.me && !(S.online.present || {})[seatOf(id)];
+  const takeBtn = (id) => `<button type="button" class="btn" data-take="${id}">Für ${esc(player(id).name)} weiterspielen</button>`;
   const lock = () => { S.lockUntil = performance.now() + TAP_LOCK_MS; };
   const shownPos = (id) => (S.shown ? S.shown[id] : player(id).pos);
   const names = (ids) => { const n = ids.map((id) => player(id).name); return n.length > 1 ? `${n.slice(0, -1).join(', ')} und ${n[n.length - 1]}` : n[0]; };
@@ -185,6 +196,9 @@
       ? 'Die bekannteren Länder: ab 3 Mio. Einwohner, in Europa oder viel besucht.'
       : 'Auch kleine Inselstaaten und Kleinstaaten.';
     $('poolInfo').textContent = `${d.scope === 'main' ? nMain : DATA.countries.length} Länder`;
+    const rj = $('btnRejoin');
+    rj.hidden = !S.rejoin || !!S.online;
+    if (S.rejoin) rj.textContent = `Zurück in Raum ${S.rejoin}`;
     const resume = $('btnResume');
     resume.hidden = !S.game;
     if (S.game) resume.textContent = `Weiterspielen (Runde ${S.game.round.number})`;
@@ -225,6 +239,7 @@
     view.textContent = S.peek ? 'Karten zeigen' : 'Weltkarte';
     view.setAttribute('aria-pressed', S.peek ? 'true' : 'false');
     $('board').classList.toggle('cards-on', on);
+    $('table').classList.toggle('guess', S.game.round.phase === 'guessing' && !S.busy);
     $('cards').hidden = !on;
     renderPlayers(opt);
     renderTray();
@@ -247,7 +262,7 @@
       const win = g.winners && g.winners.includes(p.id) && !S.shown;
       return `<li class="pl${isCur ? ' cur' : ''}${win ? ' win' : ''}" style="${pvars(p.color)}"${isCur ? ' aria-current="step"' : ''}>
         <span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="pn">${esc(p.name)}</span>
-        ${isCur ? `<span class="now">${p.id === cur ? 'ist dran' : 'an der Hürde'}</span>` : ''}${p.id === r.startPlayer && r.phase === 'guessing' ? '<span class="tag" title="Beginnt diese Runde">Start</span>' : ''}
+        ${isMine(p.id) ? '<span class="tag you" title="Diese Figur spielst du">du</span>' : ''}${isCur ? `<span class="now">${p.id === cur ? 'ist dran' : 'an der Hürde'}</span>` : ''}${p.id === r.startPlayer && r.phase === 'guessing' ? '<span class="tag" title="Beginnt diese Runde">Start</span>' : ''}
         <span class="ps">${pos >= L.BOARD_FIELDS ? 'Ziel' : `<small>Feld</small>${pos}`}</span>${!hide && gain[p.id] && S.shown ? `<span class="gain">+${gain[p.id]}</span>` : ''}</li>`;
     }).join('');
   }
@@ -291,7 +306,7 @@
     const revealed = r.phase === 'revealed';
     const flipped = revealed && !opt.noFlip;
     const pending = !revealed && S.sel === iso;
-    const free = r.phase === 'guessing' && !guess && L.currentPlayerId(g) !== null;
+    const free = r.phase === 'guessing' && !guess && L.currentPlayerId(g) !== null && canAct(L.currentPlayerId(g));
     el.disabled = !free || S.busy;
     el.classList.toggle('sel', pending);
     el.classList.toggle('flipped', flipped);
@@ -574,6 +589,7 @@
     renderGame();
     announceBoard();
     focusTray();
+    drainOnline();
   }
 
   function announceBoard() {
@@ -613,7 +629,7 @@
     }
     const cur = L.currentPlayerId(g);
     const last = r.guesses[r.guesses.length - 1];
-    const undo = last
+    const undo = last && canAct(last.player)
       ? `<button type="button" class="btn" id="btnUndo">Tipp von ${esc(player(last.player).name)} zurücknehmen</button>`
       : '';
     if (cur === null) {
@@ -624,12 +640,21 @@
     const p = player(cur);
     const n = g.options.cards;
     const avail = L.availableRanks(g);
-    const hint = S.sel ? `Auf welchen Rang kommt <b>${esc(BY[S.sel].name)}</b>?` : 'Tippe ein freies Land an.';
+    const me = canAct(cur);
+    // online sieht jeder, was der Spieler am Zug gerade gewählt hat
+    let hint = me
+      ? (S.sel ? `Auf welchen Rang kommt <b>${esc(BY[S.sel].name)}</b>?` : 'Tippe ein freies Land an.')
+      : (S.sel ? `Überlegt gerade: <b>${esc(BY[S.sel].name)}</b> …` : 'Wählt gerade ein Land …');
+    let extra = '';
+    if (S.online && me && !isMine(cur)) hint = `${esc(p.name)} hat noch kein Gerät, du darfst für ${esc(p.name)} tippen. ${hint}`;
+    if (S.online && seatGone(cur)) { hint = `${esc(p.name)} ist gerade nicht verbunden.`; extra = takeBtn(cur); }
+    const head = S.online && isMine(cur) ? `Du bist dran, ${esc(p.name)}!` : `${esc(p.name)} ist dran`;
     const tiles = Array.from({ length: n }, (_, i) => i + 1).map((k) =>
-      `<button type="button" class="tile" data-rank="${k}" ${S.sel && avail.includes(k) ? '' : 'disabled'} aria-label="Rang ${k}">${k}</button>`).join('');
-    tray.innerHTML = `<div class="turn" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="who-t">${esc(p.name)} ist dran</div><div class="hint">${hint}</div></div></div>
-      <div class="ranks" style="${pvars(p.color)}"><div class="tiles" role="group" aria-label="Rang wählen">${tiles}</div><div class="rank-cap"><span>1 = höchstes</span><span>${n} = niedrigstes</span></div></div>
-      <div class="acts">${undo}</div>`;
+      `<button type="button" class="tile" data-rank="${k}" ${me && S.sel && avail.includes(k) ? '' : 'disabled'} aria-label="Rang ${k}">${k}</button>`).join('');
+    // Zuschauer brauchen keine Rang-Plättchen: der Tipp erscheint auf der Karte
+    const ranks = me ? `<div class="ranks" style="${pvars(p.color)}"><div class="tiles" role="group" aria-label="Rang wählen">${tiles}</div><div class="rank-cap"><span>1 = höchstes</span><span>${n} = niedrigstes</span></div></div>` : '';
+    tray.innerHTML = `<div class="turn" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="who-t">${head}</div><div class="hint">${hint}</div></div></div>
+      ${ranks}<div class="acts">${extra}${undo}</div>`;
   }
 
   function boardTray() {
@@ -641,7 +666,7 @@
     if (g.winners) {
       const w = g.winners.map((id) => player(id));
       return `<div class="turn win"><span class="tok" style="${pvars(w[0].color)}" aria-hidden="true">${pal(w[0].color).sym}</span><div><div class="who-t">${esc(names(g.winners))} ${w.length > 1 ? 'gewinnen gemeinsam' : 'gewinnt'}!</div><div class="hint">Ziel erreicht in Runde ${g.round.number}.</div></div></div>
-        <div class="acts"><button type="button" class="btn" id="btnNewGame">Neues Spiel</button><button type="button" class="btn primary big" id="btnRematch">Revanche</button></div>`;
+        <div class="acts"><button type="button" class="btn" id="btnNewGame">${S.online ? 'Raum verlassen' : 'Neues Spiel'}</button><button type="button" class="btn primary big" id="btnRematch">Revanche</button></div>`;
     }
     const h = L.openHurdle(g);
     if (h) {
@@ -660,6 +685,7 @@
   function openQuiz() {
     const h = L.openHurdle(S.game);
     if (!h || locked()) return;
+    if (S.online) { onlineOpenQuiz(); return; }
     S.quiz = { step: 'ask', sel: null, view: null };
     openDialog('quiz');
     renderQuiz();
@@ -674,15 +700,23 @@
     const h = q.step === 'ask' ? L.openHurdle(g) : q.hurdle;
     const p = player(h.player);
     const c = BY[h.iso];
+    // online antwortet nur das Gerät der Figur (Figur ohne Gerät: wer die Frage geöffnet hat), die anderen schauen live zu
+    const mine = canAct(h.player) && (!S.online || !!seatOf(h.player) || !q.opener || q.opener === S.online.me);
+    q.mine = mine;
+    const watch = `<span class="qwatch" role="status"><span class="tok" style="${pvars(p.color)}" aria-hidden="true">${pal(p.color).sym}</span><span class="qw-t">${esc(p.name)} antwortet …</span></span>`;
     const head = `<div class="qhead" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="qkicker">${esc(p.name)} · Hürde zwischen Feld ${h.at} und ${h.at + 1} · ${HURDLE[h.type]}</div>
       <h2 id="quizTitle" tabindex="-1">${icon(h.type, 'qic')}${h.type === 'map' ? 'Wo liegt' : 'Hauptstadt von'} ${flagHtml(h.iso, 'q')} <span>${esc(c.name)}${h.type === 'map' ? '?' : ''}</span></h2></div></div>`;
     if (h.type === 'capital') {
-      if (q.step === 'ask') {
+      if (q.step === 'ask' && !mine) {
+        box.innerHTML = `${head}<div class="qform"><label class="sr-only" for="qInput">Hauptstadt</label>
+          <input id="qInput" type="text" disabled placeholder="${esc(p.name)} tippt …" value="${esc(q.typed || '')}">
+          <div class="dialog-actions">${watch}</div></div>`;
+      } else if (q.step === 'ask') {
         box.innerHTML = `${head}<form class="qform" id="qForm" autocomplete="off"><label class="sr-only" for="qInput">Hauptstadt</label>
           <input id="qInput" type="text" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Hauptstadt eintippen">
           <div class="dialog-actions"><button type="button" class="btn" id="qSkip">Weiß ich nicht</button><button type="submit" class="btn primary big" id="qSubmit" disabled>Antworten</button></div></form>`;
         const inp = $('qInput');
-        inp.addEventListener('input', () => { $('qSubmit').disabled = !inp.value.trim(); });
+        inp.addEventListener('input', () => { $('qSubmit').disabled = !inp.value.trim(); pushLive(); });
         inp.focus(); // direkt, damit iPadOS die Tastatur öffnet
       } else {
         const all = [c.capital].concat(c.capitalAlt || []);
@@ -696,7 +730,10 @@
     if (q.step === 'result') { mark[c.plan] = 'right'; if (q.sel && q.sel !== c.plan) mark[q.sel] = 'wrong'; } else if (q.sel) mark[q.sel] = 'chosen';
     const mapUi = `<div class="qmap" id="qMap"><svg id="qSvg" viewBox="0 0 ${MAP.w} ${MAP.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="sea" x="-2000" y="-2000" width="5000" height="5000"/><g class="land">${LAND}</g><g id="qMarks">${markersSvg(1, mark)}</g></svg>
       <div class="zoom"><button type="button" class="btn" data-z="in" aria-label="Vergrößern">+</button><button type="button" class="btn" data-z="out" aria-label="Verkleinern">−</button><button type="button" class="btn" data-z="all">Welt</button></div></div>`;
-    if (q.step === 'ask') {
+    if (q.step === 'ask' && !mine) {
+      box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>Nummer</span><input id="qNum" type="text" disabled value="${q.sel || ''}"></label>${watch}</div>`;
+      initMapZoom();
+    } else if (q.step === 'ask') {
       box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>Nummer</span><input id="qNum" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="${q.sel || ''}" aria-describedby="qHint"></label><span class="qhint" id="qHint">Nummer antippen oder eingeben. Kleine Punkte werden beim Vergrößern (zwei Finger auseinander) zu Nummern.</span><span class="qbtns"><button type="button" class="btn" id="qSkip">Weiß ich nicht</button><button type="button" class="btn primary big" id="qSubmit" ${q.sel ? '' : 'disabled'}>Antworten</button></span></div>`;
       $('qNum').addEventListener('input', (e) => {
         const v = e.target.value.replace(/\D/g, '');
@@ -725,7 +762,8 @@
     if (q.apply) q.apply();
     const inp = $('qNum');
     if (inp && document.activeElement !== inp) inp.value = nr || '';
-    $('qSubmit').disabled = !nr;
+    if ($('qSubmit')) $('qSubmit').disabled = !nr;
+    if (q.mine) pushLive();
   }
 
   function focusResult() {
@@ -762,6 +800,7 @@
       if (h.type === 'capital') { answer = ($('qInput').value || '').trim(); correct = L.capitalMatches(c, answer, DATA.countries); }
       else { answer = S.quiz.sel ? `Nummer ${S.quiz.sel}` : ''; correct = S.quiz.sel === c.plan; }
     }
+    if (S.online) { onlineSubmitQuiz(h, correct, answer, S.quiz.sel); return; }
     const before = S.game.players.map((p) => p.pos);
     S.game = L.answerHurdle(S.game, DATA, correct, answer, Math.random);
     S.quiz = { step: 'result', hurdle: h, sel: S.quiz.sel, correct, answer, before, view: S.quiz.view };
@@ -774,6 +813,7 @@
   function overrideQuiz() {
     if (locked() || !S.quiz || S.quiz.correct) return;
     if (!S.quiz.confirm) { S.quiz.confirm = true; lock(); renderQuiz(); say('Wirklich als richtig zählen? Zum Bestätigen noch einmal tippen.'); return; }
+    if (S.online) { onlineOverride(); return; }
     try { S.game = L.overrideHurdle(S.game, DATA, Math.random); } catch (e) { return; }
     S.quiz.correct = true;
     S.quiz.overruled = true;
@@ -785,6 +825,7 @@
 
   function closeQuiz() {
     if (locked() || !S.quiz) return;
+    if (S.online) { onlineCloseQuiz(); return; }
     const q = S.quiz;
     S.quiz = null;
     closeDialog($('quiz'));
@@ -907,7 +948,7 @@
         gesture = null;
         return;
       }
-      if (g0 && !g0.moved && g0.mk != null && pts.size === 0 && q.step === 'ask' && e.type === 'pointerup') {
+      if (g0 && !g0.moved && g0.mk != null && pts.size === 0 && q.step === 'ask' && q.mine !== false && e.type === 'pointerup') {
         setMapSel(g0.mk);
         say(`Nummer ${g0.mk} gewählt.`);
         return;
@@ -964,19 +1005,22 @@
 
   function rematch() {
     if (locked()) return;
+    if (S.online) { onlineRematch(); return; }
     const g = S.game;
     newGameFrom(g.players.map((p) => ({ name: p.name, color: p.color })), g.options);
   }
 
   function pickCard(iso) {
-    if (locked() || S.game.round.phase !== 'guessing') return;
+    if (locked() || S.game.round.phase !== 'guessing' || !canAct(L.currentPlayerId(S.game))) return;
+    if (S.online) { onlineSel(S.sel === iso ? null : iso); return; }
     S.sel = S.sel === iso ? null : iso;
     renderGame();
     if (S.sel) say(`${BY[iso].name} gewählt. Rang 1 bis ${S.game.options.cards} wählen.`);
   }
 
   function pickRank(rank) {
-    if (locked() || !S.sel) return;
+    if (locked() || !S.sel || !canAct(L.currentPlayerId(S.game))) return;
+    if (S.online) { onlineGuess(S.sel, rank); return; }
     const who = player(L.currentPlayerId(S.game)).name;
     try { S.game = L.placeGuess(S.game, S.sel, rank); } catch (e) { return; }
     const placed = BY[S.sel].name;
@@ -998,6 +1042,7 @@
 
   function undo() {
     if (locked()) return;
+    if (S.online) { onlineUndo(); return; }
     S.game = L.undoGuess(S.game);
     S.sel = null;
     lock();
@@ -1006,14 +1051,20 @@
     say(`Tipp zurückgenommen. ${player(L.currentPlayerId(S.game)).name} ist dran.`);
   }
 
-  async function revealRound() {
+  function revealRound() {
     if (locked() || !L.allGuessed(S.game)) return;
-    const gen = ++S.gen;
+    if (S.online) { onlineReveal(); return; }
     S.game = L.reveal(S.game, DATA, Math.random);
+    save();
+    playReveal();
+  }
+
+  /* Karten umdrehen und sortieren (S.game ist schon aufgedeckt). Online auf allen Geräten gleichzeitig. */
+  async function playReveal() {
+    const gen = ++S.gen;
     S.shown = S.game.round.startPos.slice();
     S.results = true;
     S.peek = false;
-    save();
     const done = () => {
       if (gen !== S.gen) return;
       S.busy = false;
@@ -1022,6 +1073,7 @@
       const pts = {};
       S.game.round.results.forEach((x) => { pts[x.player] = (pts[x.player] || 0) + x.points; });
       say('Aufgedeckt. ' + S.game.players.map((p) => `${p.name} plus ${pts[p.id] || 0}`).join(', ') + '.');
+      drainOnline();
     };
     if (!motion()) { done(); return; }
     S.busy = true;
@@ -1069,6 +1121,7 @@
   /* „Figuren ziehen“: Karten vom Plan nehmen, dann laufen die Figuren. */
   function moveFigures() {
     if (locked()) return;
+    if (S.online) { onlineMove(); return; }
     if (S.shown) { animateMoves(); return; }
     S.results = false;
     S.peek = false;
@@ -1088,6 +1141,7 @@
 
   function nextRound() {
     if (locked() || !L.roundDone(S.game) || S.game.winners) return;
+    if (S.online) { onlineNextRound(); return; }
     S.game = L.startRound(S.game, DATA, Math.random);
     S.sel = null;
     S.shown = null;
@@ -1126,6 +1180,511 @@
     S.screen = 'setup';
     save();
     render();
+  }
+
+  /* ---------- Online-Spiel ---------- */
+  const OL = window.GMOnline;
+  const ONLINE_V = 1;
+  const freshUi = (move = null) => ({ sel: null, results: false, move, quiz: null });
+  const hurdleKey = (h) => (h ? `${h.at}-${h.player}-${h.iso}` : '');
+
+  function toast(text, error) {
+    const el = $('toast');
+    el.setAttribute('role', error ? 'alert' : 'status');
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(S.toastT);
+    S.toastT = setTimeout(() => { el.hidden = true; }, 4200);
+  }
+
+  /* Was von anderen Geräten kommt, wird geprüft, bevor es angezeigt wird. */
+  const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  function cleanDoc(d) {
+    if (!d || d.v !== ONLINE_V || !L.isValidState(d.game, DATA)) return null;
+    const g = d.game, n = g.players.length, r = g.round;
+    g.players.forEach((p, i) => { p.name = String(p.name).trim().slice(0, 14) || pal(p.color).name || `Spieler ${i + 1}`; });
+    if (!Array.isArray(d.seats) || d.seats.length !== n) return null;
+    if (r.phase === 'revealed') {
+      // aufgedeckte Runde: Ergebnisse, Ränge und Startfelder genau prüfen (sonst stürzt die Anzeige ab)
+      const k = g.options.cards;
+      if (!r.cards.every((iso) => intIn(r.ranks[iso], 1, k))) return null;
+      if (!Array.isArray(r.startPos) || r.startPos.length !== n || !r.startPos.every((x) => intIn(x, 0, L.BOARD_FIELDS))) return null;
+      if (!r.results.every((x) => x && intIn(x.player, 0, n - 1) && r.cards.includes(x.iso) && intIn(x.rank, 1, k) && intIn(x.actual, 1, k) && intIn(x.points, 0, 2))) return null;
+    }
+    const seats = d.seats.map((x) => (typeof x === 'string' && /^[a-z0-9]{12}$/.test(x) ? x : null));
+    const u = d.ui && typeof d.ui === 'object' ? d.ui : {};
+    const ui = freshUi();
+    if (r.phase === 'guessing' && r.cards.includes(u.sel) && !r.guesses.some((x) => x.iso === u.sel)) ui.sel = u.sel;
+    ui.results = r.phase === 'revealed' && u.results === true;
+    const mv = u.move;
+    if (mv && intIn(mv.n, 1, 1e9) && Array.isArray(mv.from) && mv.from.length === n && mv.from.every((x) => intIn(x, 0, L.BOARD_FIELDS + 2))) ui.move = { n: mv.n, from: mv.from.slice() };
+    const q = u.quiz;
+    const open = L.openHurdle(g);
+    if (q && q.step === 'ask' && open) ui.quiz = { step: 'ask', opener: typeof q.opener === 'string' && /^[a-z0-9]{12}$/.test(q.opener) ? q.opener : null };
+    else if (q && q.step === 'result' && q.hurdle && Array.isArray(q.before) && q.before.length === n && q.before.every((x) => intIn(x, 0, L.BOARD_FIELDS + 2))) {
+      const h = q.hurdle;
+      const ok = BY[h.iso] && intIn(h.player, 0, n - 1) && (h.type === 'map' || h.type === 'capital') && intIn(h.at, 1, L.BOARD_FIELDS) && intIn(h.remaining, 1, 2) && (h.type !== 'map' || BY[h.iso].plan != null);
+      if (ok) {
+        ui.quiz = {
+          step: 'result', hurdle: { player: h.player, iso: h.iso, type: h.type, at: h.at, remaining: h.remaining },
+          correct: q.correct === true, overruled: q.overruled === true, answer: typeof q.answer === 'string' ? q.answer.slice(0, 60) : '',
+          sel: intIn(q.sel, 1, 999) ? q.sel : null, before: q.before.slice()
+        };
+      }
+    }
+    const by = typeof d.by === 'string' && /^[a-z0-9]{12}$/.test(d.by) ? d.by : null;
+    return { v: ONLINE_V, seq: d.seq, t: d.t, by, game: g, seats, ui };
+  }
+
+  /* Neuer Stand aus Firebase (auch der eigene): anzeigen und, wenn nötig, Karten umdrehen oder Figuren ziehen lassen. */
+  function onDoc(raw) {
+    const o = S.online;
+    if (!o) return;
+    if (raw === null) { toast('Der Raum existiert nicht mehr.'); leaveOnline(); return; }
+    const d = cleanDoc(raw);
+    if (!d) {
+      // Stand lässt sich nicht lesen (meist: andere App-Version auf einem Gerät)
+      if (!o.bad) { o.bad = true; toast('Dieses Gerät versteht den Spielstand nicht. Bitte die Seite neu laden.', true); }
+      return;
+    }
+    o.bad = false;
+    const lastSeq = o.queue.length ? o.queue[o.queue.length - 1].seq : o.doc ? o.doc.seq : 0;
+    if (d.seq <= lastSeq) return;
+    o.queue.push(d); // der Reihe nach anzeigen; eine laufende Animation wird erst fertig gespielt
+    drainOnline();
+  }
+  function drainOnline() {
+    const o = S.online;
+    if (!o) return;
+    if (o.afterReveal && !S.busy) {
+      // Umdrehen und Figurenziehen kamen in einem Stand an: nach dem Umdrehen gleich ziehen
+      const from = o.afterReveal;
+      o.afterReveal = null;
+      S.results = false;
+      S.shown = from;
+      render();
+      animateMoves();
+      return;
+    }
+    while (o.queue.length && !S.busy && S.online === o) {
+      const d = o.queue.shift();
+      if (!o.doc || d.seq > o.doc.seq) applyDoc(d);
+    }
+  }
+
+  function applyDoc(d) {
+    const o = S.online;
+    const prev = o.doc;
+    const pg = prev && prev.game;
+    o.doc = d;
+    const g = d.game;
+    if (!pg || pg.round.cards.join() !== g.round.cards.join() || pg.round.number !== g.round.number) $('cards').dataset.round = '';
+    const revealNow = !!pg && pg.round.number === g.round.number && pg.round.cards.join() === g.round.cards.join() && pg.round.phase === 'guessing' && g.round.phase === 'revealed';
+    const newMove = !!d.ui.move && d.ui.move.n !== o.moveN;
+    o.moveN = d.ui.move ? d.ui.move.n : 0;
+    // gemeinsame Schritte: kurz auf allen Geräten sperren und sagen, wer gedrückt hat
+    let step = '';
+    if (prev) {
+      if (revealNow) step = 'Karten umgedreht';
+      else if (g.round.number === 1 && pg.winners && !g.winners) step = 'Revanche gestartet';
+      else if (g.round.number !== pg.round.number) step = 'Nächste Runde';
+      else if (newMove && !prev.ui.quiz) step = 'Figuren ziehen';
+      else if (d.ui.quiz && !prev.ui.quiz) step = 'Frage gezeigt';
+      else if (!d.ui.quiz && prev.ui.quiz) step = 'Frage geschlossen';
+      else if (d.ui.quiz && d.ui.quiz.overruled && prev.ui.quiz && !prev.ui.quiz.overruled) step = 'als richtig gezählt';
+    }
+    if (step) {
+      S.lockUntil = Math.max(S.lockUntil, performance.now() + 1200);
+      if (d.by && d.by !== o.me) toast(`${byName(d)}: ${step}`);
+    }
+    S.game = g;
+    S.sel = d.ui.sel;
+    S.screen = 'game';
+    updateMyTurn(prev);
+    if (!$('room').hidden) renderSeats();
+    renderOnlineBadge();
+    syncQuiz(d.ui.quiz);
+    if (prev && revealNow && newMove) { o.afterReveal = d.ui.move.from.slice(); render(); playReveal(); return; }
+    if (prev && newMove) {
+      S.results = false;
+      S.shown = d.ui.move.from.slice();
+      render();
+      animateMoves();
+      return;
+    }
+    if (revealNow) { render(); playReveal(); return; }
+    S.results = d.ui.results;
+    S.shown = null;
+    const firstShow = $('game').hidden;
+    render();
+    if (prev && pg.round.number !== g.round.number) say(`Runde ${g.round.number}: ${cat().name}. ${player(L.currentPlayerId(g)).name} ist dran.`);
+    else if (prev && g.round.guesses.length !== pg.round.guesses.length) {
+      const cur = L.currentPlayerId(g);
+      if (cur !== null && g.round.guesses.length > pg.round.guesses.length) {
+        const x = g.round.guesses[g.round.guesses.length - 1];
+        say(`${player(x.player).name}: ${BY[x.iso].name} auf Rang ${x.rank}. ${player(cur).name} ist dran.`);
+        pulseTurn();
+      } else if (cur === null) say('Alle haben getippt.');
+    } else if (prev && pg.round.phase === 'revealed' && g.round.phase === 'revealed' && !d.ui.quiz && prev.ui.quiz) announceBoard();
+    if (firstShow) sizeBoard();
+  }
+
+  const byName = (d) => { const i = d.seats.indexOf(d.by); return i >= 0 ? d.game.players[i].name : 'Ein Mitspieler'; };
+  /* Bin ich dran (Tipp oder Hürde)? Dann Titel und Ansage, auf dem Handy die Karten ins Bild holen. */
+  function myTurnNow() {
+    const g = S.game;
+    if (!S.online || !g) return false;
+    const cur = L.currentPlayerId(g);
+    if (g.round.phase === 'guessing') return cur !== null && isMine(cur);
+    const h = L.openHurdle(g);
+    return !!h && isMine(h.player);
+  }
+  function updateMyTurn(prev) {
+    const o = S.online;
+    const now = myTurnNow();
+    document.title = now ? '● Du bist dran – Globalmaximo' : 'Globalmaximo';
+    const was = o.myTurn;
+    o.myTurn = now;
+    if (!now || was || !prev) return;
+    say('Du bist dran.');
+    if (S.game.round.phase === 'guessing' && window.innerWidth <= 600) {
+      setTimeout(() => { if (!S.busy && $('cards').parentNode === $('table')) $('cards').scrollIntoView({ block: 'nearest', behavior: motion() ? 'smooth' : 'auto' }); }, 120);
+    }
+  }
+
+  /* Hürdenfrage: Alle sehen sie; antworten darf nur das Gerät der Figur an der Hürde. */
+  function syncQuiz(uq) {
+    const box = $('quiz');
+    if (!uq) {
+      if (S.quiz) { S.quiz = null; if (!box.hidden) closeDialog(box); }
+      return;
+    }
+    const h = uq.step === 'ask' ? L.openHurdle(S.game) : uq.hurdle;
+    if (!h) return;
+    const key = `${uq.step}|${hurdleKey(h)}|${uq.overruled ? 1 : 0}|${seatOf(h.player) || '-'}`;
+    if (S.quiz && S.quiz.key === key && !box.hidden) return;
+    const same = S.quiz && S.quiz.step === uq.step && S.quiz.hk === hurdleKey(h);
+    const live = S.online.live && S.online.live.k === hurdleKey(h) ? S.online.live : null;
+    S.quiz = {
+      ...uq, key, hk: hurdleKey(h), confirm: false,
+      view: same ? S.quiz.view : null, zoomed: same ? S.quiz.zoomed : false,
+      sel: uq.step === 'ask' ? (live ? live.sel : null) : uq.sel, typed: live ? live.typed : ''
+    };
+    if (box.hidden) openDialog('quiz');
+    renderQuiz();
+    if (uq.step === 'ask' && !S.quiz.mine) renderWatchTake();
+    if (uq.step === 'result') {
+      S.lockUntil = performance.now() + RESULT_LOCK_MS;
+      const c = BY[h.iso];
+      say(S.quiz.correct ? (uq.overruled ? 'Als richtig gezählt.' : 'Richtig!') : `Leider falsch. Richtig ist ${h.type === 'capital' ? c.capital : 'Nummer ' + c.plan}.`);
+    } else {
+      const c = BY[h.iso];
+      say(`${player(h.player).name}: ${h.type === 'map' ? `Welche Nummer hat ${c.name} auf der Karte?` : `Wie heißt die Hauptstadt von ${c.name}?`}`);
+    }
+  }
+
+  /* Zuschauer an der Hürde: ist das antwortende Gerät weg, kann man übernehmen. */
+  function renderWatchTake() {
+    const w = document.querySelector('#quizBox .qwatch');
+    const h = S.game && L.openHurdle(S.game);
+    if (!w || !h) return;
+    const gone = seatGone(h.player);
+    w.querySelector('.qw-t').textContent = gone ? `${player(h.player).name} ist gerade nicht verbunden.` : `${player(h.player).name} antwortet …`;
+    const b = w.querySelector('[data-take]');
+    if (gone && !b) w.insertAdjacentHTML('beforeend', takeBtn(h.player));
+    if (!gone && b) b.remove();
+  }
+
+  /* Figur übernehmen (Gerät ist weg oder man will für jemanden weiterspielen) */
+  function takeSeat(id) {
+    act((d) => { if (d.seats[id] === undefined) return null; d.seats[id] = S.online.me; return d; });
+  }
+
+  /* Was der Spieler an der Hürde gerade eintippt, sehen die anderen live. */
+  function pushLive() {
+    const o = S.online;
+    const q = S.quiz;
+    if (!o || !q || q.step !== 'ask' || !q.mine) return;
+    clearTimeout(o.liveT);
+    o.liveT = setTimeout(() => {
+      const inp = $('qInput');
+      o.room.setLive({ k: q.hk, typed: inp && !inp.disabled ? inp.value.slice(0, 40) : '', sel: q.sel || null });
+    }, 180);
+  }
+  function onLive(v) {
+    const o = S.online;
+    if (!o) return;
+    o.live = v && typeof v === 'object' && typeof v.k === 'string'
+      ? { k: v.k, typed: typeof v.typed === 'string' ? v.typed.slice(0, 40) : '', sel: intIn(v.sel, 1, 999) ? v.sel : null }
+      : null;
+    const q = S.quiz;
+    if (!q || q.step !== 'ask' || q.mine || !o.live || o.live.k !== q.hk || $('quiz').hidden) return;
+    q.typed = o.live.typed;
+    const inp = $('qInput');
+    if (inp) inp.value = q.typed;
+    if ($('qSvg') && q.sel !== o.live.sel) setMapSel(o.live.sel);
+  }
+
+  /* Änderung am gemeinsamen Stand: fn ändert eine Kopie und gibt sie zurück (oder nichts = nichts tun). */
+  async function act(fn) {
+    const o = S.online;
+    if (!o || !o.doc) return null;
+    if (o.acting) { toast('Moment, wird noch gesendet …'); return null; }
+    if (!o.conn) { toast('Keine Verbindung. Bitte warten, bis der Punkt wieder grün ist.', true); return null; }
+    o.acting = true;
+    const seq = o.queue.length ? o.queue[o.queue.length - 1].seq : o.doc.seq; // gegen den neuesten bekannten Stand
+    let out = null;
+    try {
+      // offline wartet Firebase still auf die Verbindung: nach 8 s Bescheid geben und wieder freigeben
+      out = await Promise.race([
+        o.room.act(seq, (d) => { const nd = fn(d); if (nd) nd.by = o.me; return nd ? cleanDoc(nd) && nd : null; }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+      ]);
+    } catch (e) {
+      toast('Keine Verbindung. Bitte gleich noch einmal versuchen.', true);
+    }
+    if (S.online !== o) return null;
+    o.acting = false;
+    if (out) onDoc(out);
+    else if (S.screen === 'game' && S.game) renderGame();
+    return out;
+  }
+
+  const onlineSel = (iso) => act((d) => { d.ui.sel = iso; return d; });
+  const onlineGuess = (iso, rank) => act((d) => {
+    try { d.game = L.placeGuess(d.game, iso, rank); } catch (e) { return null; }
+    d.ui.sel = null;
+    return d;
+  });
+  const onlineUndo = () => act((d) => {
+    const last = d.game.round.guesses[d.game.round.guesses.length - 1];
+    if (!last || !canAct(last.player)) return null;
+    d.game = L.undoGuess(d.game);
+    d.ui.sel = null;
+    return d;
+  });
+  const onlineReveal = () => act((d) => {
+    if (!L.allGuessed(d.game) || d.game.round.phase !== 'guessing') return null;
+    d.game = L.reveal(d.game, DATA, Math.random);
+    d.ui = freshUi(d.ui.move);
+    d.ui.results = true;
+    return d;
+  });
+  const nextMove = (d, from) => ({ n: (d.ui.move ? d.ui.move.n : 0) + 1, from: from.slice() });
+  const onlineMove = () => act((d) => {
+    if (d.game.round.phase !== 'revealed' || !d.ui.results) return null;
+    d.ui.results = false;
+    d.ui.move = nextMove(d, d.game.round.startPos);
+    return d;
+  });
+  const onlineNextRound = () => act((d) => {
+    if (!L.roundDone(d.game) || d.game.winners || d.ui.results) return null;
+    d.game = L.startRound(d.game, DATA, Math.random);
+    d.ui = freshUi(d.ui.move);
+    return d;
+  });
+  const onlineRematch = () => act((d) => {
+    if (!d.game.winners) return null;
+    d.game = L.newGame(DATA, { players: d.game.players.map((p) => ({ name: p.name, color: p.color })), options: d.game.options }, Math.random);
+    d.ui = freshUi(d.ui.move);
+    return d;
+  });
+  function onlineOpenQuiz() {
+    const h = L.openHurdle(S.game);
+    S.online.room.setLive({ k: hurdleKey(h), typed: '', sel: null });
+    act((d) => {
+      if (d.ui.quiz || d.ui.results || !L.openHurdle(d.game)) return null;
+      d.ui.quiz = { step: 'ask', opener: S.online.me };
+      return d;
+    });
+  }
+  function onlineSubmitQuiz(h, correct, answer, sel) {
+    act((d) => {
+      const open = L.openHurdle(d.game);
+      if (!d.ui.quiz || d.ui.quiz.step !== 'ask' || hurdleKey(open) !== hurdleKey(h)) return null;
+      if (d.seats[h.player] && d.seats[h.player] !== S.online.me) return null;
+      const before = d.game.players.map((p) => p.pos);
+      try { d.game = L.answerHurdle(d.game, DATA, correct, answer, Math.random); } catch (e) { return null; }
+      d.ui.quiz = { step: 'result', hurdle: { player: h.player, iso: h.iso, type: h.type, at: h.at, remaining: h.remaining }, correct, overruled: false, answer, sel: sel || null, before };
+      return d;
+    });
+  }
+  function onlineOverride() {
+    act((d) => {
+      const q = d.ui.quiz;
+      if (!q || q.step !== 'result' || q.correct) return null;
+      try { d.game = L.overrideHurdle(d.game, DATA, Math.random); } catch (e) { return null; }
+      q.correct = true;
+      q.overruled = true;
+      return d;
+    });
+  }
+  function onlineCloseQuiz() {
+    act((d) => {
+      const q = d.ui.quiz;
+      if (!q || q.step !== 'result') return null;
+      d.ui.quiz = null;
+      if (q.correct) d.ui.move = nextMove(d, q.before);
+      return d;
+    });
+  }
+
+  /* Raum eröffnen: Optionen vom Startbildschirm, Namen wie eingetragen. */
+  async function createOnline() {
+    if (S.connecting) return;
+    const d = S.draft;
+    const players = COLORS.slice(0, d.count).map((c, i) => ({ name: (d.names[i] || '').trim() || c.name, color: i }));
+    const options = { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, scope: d.scope };
+    const game = L.newGame(DATA, { players, options }, Math.random);
+    setConnecting(true, 'Raum wird eröffnet …');
+    try {
+      const res = await OL.create({ v: ONLINE_V, game, seats: players.map(() => null), ui: freshUi() });
+      await enterOnline(res.code, true);
+    } catch (e) {
+      toast('Online-Spiel konnte nicht eröffnet werden. Ist das Gerät mit dem Internet verbunden?');
+    }
+    setConnecting(false);
+  }
+
+  async function joinOnline(code, auto) {
+    code = OL.normCode(code);
+    if (!OL.validCode(code)) { toast('Der Code hat 4 Zeichen, zum Beispiel K7MX.'); return; }
+    if (S.connecting) return;
+    setConnecting(true, `Verbinde mit Raum ${code} …`);
+    try {
+      await enterOnline(code, !auto);
+    } catch (e) {
+      if (/nicht gefunden/.test(e && e.message)) {
+        toast(`Raum ${code} gibt es nicht (mehr). Code richtig?`);
+        if (S.rejoin === code) { S.rejoin = null; save(); }
+      } else if (/Version/.test(e && e.message)) toast('Dieses Gerät versteht den Spielstand nicht. Bitte die Seite neu laden.', true);
+      else toast('Keine Verbindung zum Online-Spiel. Bitte später noch einmal versuchen.', true);
+    }
+    setConnecting(false);
+    if (!S.online) renderSetup();
+  }
+
+  async function enterOnline(code, showRoom) {
+    if (S.online) leaveOnline(true);
+    const o = { code, me: OL.clientId(), doc: null, queue: [], afterReveal: null, bad: false, moveN: 0, live: null, conn: true, acting: false, room: null, present: {}, myTurn: false };
+    if (!S.online && S.localGame === null) S.localGame = S.game;
+    S.online = o;
+    S.gen++;
+    S.busy = false; S.shown = null; S.results = false; S.anim = false; S.peek = false; S.quiz = null;
+    $('cards').dataset.round = '';
+    let timer = 0;
+    const joinP = OL.join(code, {
+        onDoc: (raw) => { if (S.online === o) onDoc(raw); },
+        onLive: (v) => { if (S.online === o) onLive(v); },
+        onConn: (on) => { if (S.online === o) { const was = o.conn; o.conn = on || !o.hadConn; renderOnlineBadge(); if (on && o.hadConn && !was) toast('Wieder verbunden.'); if (on) o.hadConn = true; } },
+        onPresence: (v) => {
+          if (S.online !== o) return;
+          o.present = v && typeof v === 'object' ? v : {};
+          if (!$('room').hidden) renderSeats();
+          if (S.screen === 'game' && S.game && !S.busy) renderTray();
+          if (S.quiz && S.quiz.step === 'ask' && !S.quiz.mine) renderWatchTake();
+        },
+        onError: () => { if (S.online === o) { toast('Verbindung zum Raum verloren. Bitte neu beitreten.', true); leaveOnline(); } }
+      });
+    try {
+      o.room = await Promise.race([joinP, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 12000); })]);
+    } catch (e) {
+      joinP.then((r) => r.leave(), () => {}); // kommt die Antwort doch noch, gleich wieder abmelden
+      if (S.online === o) { S.online = null; S.game = S.localGame; S.localGame = null; }
+      throw e;
+    } finally { clearTimeout(timer); }
+    if (S.online !== o) { o.room.leave(); return; }
+    if (!o.doc) { const bad = o.bad; leaveOnline(true); throw new Error(bad ? 'Version' : 'Raum nicht gefunden'); }
+    S.rejoin = code;
+    save();
+    if (showRoom) openRoom();
+  }
+
+  function leaveOnline(silent) {
+    const o = S.online;
+    if (!o) return;
+    if (o.room) o.room.leave();
+    clearTimeout(o.liveT);
+    S.online = null;
+    S.gen++;
+    S.busy = false; S.shown = null; S.results = false; S.anim = false; S.peek = false; S.sel = null;
+    if (S.quiz || !$('quiz').hidden) { S.quiz = null; if (!$('quiz').hidden) closeDialog($('quiz')); }
+    if (!$('room').hidden) closeDialog($('room'));
+    S.game = S.localGame;
+    S.localGame = null;
+    $('cards').dataset.round = '';
+    if (silent) return;
+    S.rejoin = null;
+    S.screen = 'setup';
+    save();
+    render();
+  }
+
+  function setConnecting(on, text) {
+    S.connecting = on;
+    ['btnOnline', 'btnJoin', 'btnRejoin', 'btnStart', 'btnResume'].forEach((id) => { if ($(id)) $(id).disabled = on; });
+    $('joinNote').textContent = on ? text : '';
+  }
+
+  /* Raum-Fenster: Code zum Weitergeben und Figuren-Auswahl */
+  function openRoom() {
+    renderSeats();
+    openDialog('room');
+  }
+  const roomLink = (code) => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?raum=${code}`;
+  function renderSeats() {
+    const o = S.online;
+    if (!o || !o.doc) return;
+    if ($('seats').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // nicht beim Tippen neu zeichnen
+    $('roomCode').textContent = o.code;
+    $('roomUrl').textContent = roomLink(o.code).replace(/^https?:\/\//, '');
+    const present = o.present || {};
+    $('seats').innerHTML = o.doc.game.players.map((p) => {
+      const s = o.doc.seats[p.id];
+      const st = s === o.me ? 'mine' : s ? 'taken' : 'free';
+      const label = st === 'mine' ? 'Du' : st === 'taken' ? (present[s] ? 'spielt woanders' : 'nicht verbunden · übernehmen') : 'frei';
+      const btn = `<button type="button" class="seat ${st}" data-seat="${p.id}" aria-pressed="${st === 'mine'}" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="sn">${esc(p.name)}</span><span class="ss">${label}</span></button>`;
+      const name = st === 'mine' ? `<label class="seatname"><span>Name</span><input type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" data-name="${p.id}" value="${esc(p.name)}" aria-label="Name für ${esc(pal(p.color).name)}"></label>` : '';
+      return `<div class="seatrow">${btn}${name}</div>`;
+    }).join('');
+    const mineCount = o.doc.seats.filter((x) => x === o.me).length;
+    $('roomDone').textContent = mineCount ? 'Fertig' : 'Nur zuschauen';
+  }
+  function toggleSeat(id) {
+    const o = S.online;
+    const s = o && o.doc && o.doc.seats[id];
+    // eine Figur, die gerade woanders gespielt wird, nur nach Rückfrage übernehmen
+    if (s && s !== o.me && (o.present || {})[s] && !window.confirm(`${player(id).name} wird gerade auf einem anderen Gerät gespielt. Trotzdem übernehmen?`)) return;
+    act((d) => {
+      if (!d.seats || d.seats[id] === undefined) return null;
+      d.seats[id] = d.seats[id] === o.me ? null : o.me;
+      return d;
+    });
+  }
+  function renameSeat(id, value) {
+    const v = String(value || '').trim().slice(0, 14);
+    if (!v || !S.online || !isMine(id) || player(id).name === v) return;
+    act((d) => { if (d.seats[id] !== S.online.me) return null; d.game.players[id].name = v; return d; });
+  }
+  async function shareRoom() {
+    const o = S.online;
+    if (!o) return;
+    const text = `Spielst du mit bei Globalmaximo? Tippe auf den Link: ${roomLink(o.code)} (Raum-Code ${o.code})`;
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+      await navigator.clipboard.writeText(text);
+      toast('Einladung kopiert.');
+    } catch (e) { /* abgebrochen */ }
+  }
+  function renderOnlineBadge() {
+    const b = $('btnRoom');
+    const o = S.online;
+    b.hidden = !o;
+    $('btnNew').textContent = o ? 'Verlassen' : 'Neues Spiel';
+    $('netBanner').hidden = !o || o.conn;
+    if (!o) return;
+    b.innerHTML = `<span class="dot${o.conn ? '' : ' off'}" aria-hidden="true"></span>${esc(o.code)}${o.conn ? '' : ' · offline'}`;
+    b.setAttribute('aria-label', `Raum ${o.code}, ${o.conn ? 'verbunden' : 'keine Verbindung'}. Figuren und Einladung.`);
   }
 
   /* ---------- Ereignisse ---------- */
@@ -1186,18 +1745,35 @@
       renderSetup();
     });
     $('btnStart').addEventListener('click', startGame);
+    $('btnOnline').addEventListener('click', createOnline);
+    $('joinForm').addEventListener('submit', (e) => { e.preventDefault(); $('joinCode').blur(); joinOnline($('joinCode').value, false); });
+    $('joinCode').addEventListener('input', (e) => { const v = OL.normCode(e.target.value); if (v !== e.target.value) e.target.value = v; });
+    $('btnRejoin').addEventListener('click', () => { if (S.rejoin) joinOnline(S.rejoin, true); });
+    $('btnRoom').addEventListener('click', () => { if (S.online) openRoom(); });
+    $('seats').addEventListener('click', (e) => { const b = e.target.closest('[data-seat]'); if (b) toggleSeat(Number(b.dataset.seat)); });
+    $('seats').addEventListener('change', (e) => { const i = e.target.dataset.name; if (i != null) renameSeat(Number(i), e.target.value); });
+    $('seats').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.name != null) { e.preventDefault(); e.target.blur(); } });
+    $('toast').addEventListener('click', () => { $('toast').hidden = true; });
+    $('btnShare').addEventListener('click', shareRoom);
     $('btnResume').addEventListener('click', () => { if (S.game) { S.screen = 'game'; $('cards').dataset.round = ''; lock(); save(); render(); } });
     $('btnRules').addEventListener('click', () => { if (!S.busy) openDialog('rules'); });
-    $('btnNew').addEventListener('click', () => { if (!S.busy) openDialog('confirmNew'); });
+    $('btnNew').addEventListener('click', () => {
+      if (S.busy) return;
+      $('confirmTitle').textContent = S.online ? 'Raum verlassen?' : 'Neues Spiel beginnen?';
+      $('confirmText').textContent = S.online ? 'Für die anderen läuft das Spiel weiter. Mit dem Code kommst du jederzeit zurück.' : 'Das laufende Spiel wird beendet, der Punktestand geht verloren.';
+      $('btnConfirmNew').textContent = S.online ? 'Verlassen' : 'Neues Spiel';
+      openDialog('confirmNew');
+    });
     $('btnView').addEventListener('click', togglePeek);
-    $('btnConfirmNew').addEventListener('click', () => { closeDialog($('confirmNew')); backToSetup(); });
+    $('btnConfirmNew').addEventListener('click', () => { closeDialog($('confirmNew')); if (S.online) leaveOnline(); else backToSetup(); });
     document.querySelectorAll('.overlay:not([data-modal])').forEach((o) => {
       o.addEventListener('click', (e) => { if (e.target === o || e.target.closest('[data-close]')) closeDialog(o); });
     });
     $('quizBox').addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t || t.disabled) return;
-      if (t.id === 'qSkip') submitQuiz(true);
+      if (t.dataset.take) { if (S.online && !S.online.acting) takeSeat(Number(t.dataset.take)); }
+      else if (t.id === 'qSkip') submitQuiz(true);
       else if (t.id === 'qSubmit' && t.type !== 'submit') submitQuiz(false);
       else if (t.id === 'qOverride') overrideQuiz();
       else if (t.id === 'qDone') closeQuiz();
@@ -1214,14 +1790,15 @@
     $('tray').addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t || t.disabled) return;
-      if (t.dataset.rank) pickRank(Number(t.dataset.rank));
+      if (t.dataset.take) { if (!locked()) takeSeat(Number(t.dataset.take)); }
+      else if (t.dataset.rank) pickRank(Number(t.dataset.rank));
       else if (t.id === 'btnUndo') undo();
       else if (t.id === 'btnReveal') revealRound();
       else if (t.id === 'btnNext') nextRound();
       else if (t.id === 'btnToBoard') moveFigures();
       else if (t.id === 'btnAsk') openQuiz();
       else if (t.id === 'btnRematch') rematch();
-      else if (t.id === 'btnNewGame') { if (!locked()) backToSetup(); }
+      else if (t.id === 'btnNewGame') { if (!locked()) { if (S.online) leaveOnline(); else backToSetup(); } }
     });
     document.addEventListener('keydown', (e) => {
       const open = document.querySelector('.overlay:not([hidden])');
@@ -1240,6 +1817,7 @@
     S.draft = cleanDraft(saved && saved.draft);
     S.game = saved && L.isValidState(saved.game, DATA) ? saved.game : null;
     S.screen = saved && saved.screen === 'game' && S.game ? 'game' : 'setup';
+    S.rejoin = saved && saved.online && OL.validCode(String(saved.online.code)) ? saved.online.code : null;
     // Ergebnis einer Hürdenfrage wieder anzeigen (damit „doch richtig“ nach dem Neuladen noch geht)
     const q = saved && saved.quiz;
     const last = S.game && S.game.round.hurdles.filter((x) => x.correct !== null).pop();
@@ -1255,6 +1833,11 @@
     try {
       render();
       if (S.quiz && S.screen === 'game') { openDialog('quiz'); renderQuiz(); }
+      // Einladungslink …/?raum=K7MX: direkt beitreten
+      const linkCode = OL.normCode(new URLSearchParams(location.search).get('raum'));
+      if (linkCode) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* egal */ } }
+      if (OL.validCode(linkCode) && linkCode !== S.rejoin) { S.rejoin = null; $('joinCode').value = linkCode; joinOnline(linkCode, false); }
+      else if (S.rejoin && S.screen === 'setup') joinOnline(S.rejoin, true);
     } catch (e) {
       // beschädigter Spielstand: verwerfen statt hängen bleiben
       try { localStorage.removeItem(STORE); } catch (e2) { /* egal */ }

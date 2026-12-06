@@ -27,6 +27,7 @@
     <div class="cat" id="cat"></div>
     <div class="top-actions" id="topActions" hidden>
       <span class="round" id="roundLabel"></span>
+      <button type="button" class="ghost room-b" id="btnRoom" hidden>Raum</button>
       <button type="button" class="ghost" id="btnView" aria-pressed="false">Weltkarte</button>
       <button type="button" class="ghost" id="btnRules">Regeln</button>
       <button type="button" class="ghost" id="btnNew">Neues Spiel</button>
@@ -38,6 +39,16 @@
       <div class="box-text">
         <h1 id="setupTitle">Globalmaximo</h1>
         <p class="lead">Länderkarten liegen aus, ein Rad bestimmt die Kategorie der Runde. Reihum legt jeder sein Zahlenplättchen auf ein freies Land und tippt, auf welchem Rang es landet. Volltreffer bringt 2 Felder, einen Rang daneben 1 Feld. Alle 2 Felder wartet eine Hürde: Land auf der Karte finden oder Hauptstadt nennen. Wer zuerst Feld 30 erreicht, gewinnt.</p>
+        <form class="join" id="joinForm" autocomplete="off">
+          <div class="join-t"><b>Online mitspielen?</b> Code vom Gastgeber eingeben <span class="muted" id="joinEx">(z. B. K7MX)</span>:</div>
+          <div class="join-row">
+            <label class="sr-only" for="joinCode">Raum-Code</label>
+            <input id="joinCode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Code" aria-describedby="joinEx">
+            <button type="submit" class="btn primary" id="btnJoin">Mitspielen</button>
+            <button type="button" class="btn" id="btnRejoin" hidden>Zurück in Raum</button>
+          </div>
+          <p class="muted fine" id="joinNote" role="status"></p>
+        </form>
         <fieldset class="field">
           <legend>Wie viele spielen mit?</legend>
           <div class="seg" id="countSeg" role="radiogroup" aria-label="Anzahl Spieler"></div>
@@ -61,7 +72,8 @@
           <div class="seg-row"><div class="seg wide" id="modeSeg" role="radiogroup" aria-label="Hürden"></div><span class="muted" id="modeNote"></span></div>
         </fieldset>
         <div class="setup-actions">
-          <button type="button" class="btn primary big" id="btnStart">Spiel starten</button>
+          <button type="button" class="btn primary big" id="btnStart">Auf diesem Gerät spielen</button>
+          <button type="button" class="btn big" id="btnOnline">Online-Spiel eröffnen</button>
           <button type="button" class="btn big" id="btnResume" hidden>Weiterspielen</button>
           <span class="muted" id="poolInfo"></span>
         </div>
@@ -108,10 +120,25 @@
   </div>
 </div>
 
+<div class="overlay" id="room" hidden>
+  <div class="dialog small" role="dialog" aria-modal="true" aria-labelledby="roomTitle">
+    <h2 id="roomTitle">Online-Spiel</h2>
+    <p class="roomcode"><span>Raum-Code</span><b id="roomCode"></b></p>
+    <p class="muted">Wer noch fehlt: <b>Einladung teilen</b> oder den Code durchsagen. Mitspielen geht über <b id="roomUrl"></b> oder auf dem Startbildschirm mit dem Code.</p>
+    <h3 class="seats-t">Welche Figur spielst du?</h3>
+    <div class="seats" id="seats" role="group" aria-label="Figuren"></div>
+    <p class="muted fine">Tippe deine Figur an und trag deinen Namen ein. Teilt ihr euch ein Gerät, wählt mehrere Figuren. Für eine Figur ohne Gerät darf jeder tippen.</p>
+    <div class="dialog-actions"><button type="button" class="btn" id="btnShare">Einladung teilen</button><button type="button" class="btn primary" id="roomDone" data-close>Fertig</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="netbanner" id="netBanner" role="alert" hidden>Verbindung unterbrochen – wird wiederhergestellt …</div>
+
 <div class="overlay" id="confirmNew" hidden>
   <div class="dialog small" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
     <h2 id="confirmTitle">Neues Spiel beginnen?</h2>
-    <p>Das laufende Spiel wird beendet, der Punktestand geht verloren.</p>
+    <p id="confirmText">Das laufende Spiel wird beendet, der Punktestand geht verloren.</p>
     <div class="dialog-actions">
       <button type="button" class="btn" data-close>Abbrechen</button>
       <button type="button" class="btn primary" id="btnConfirmNew">Neues Spiel</button>
@@ -119,6 +146,8 @@
   </div>
 </div>
 
+<script src="js/firebase-config.js"></script>
+<script src="js/online.js"></script>
 <script src="js/data.js"></script>
 <script src="js/map.js"></script>
 <script src="js/logic.js"></script>
