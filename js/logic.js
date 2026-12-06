@@ -13,6 +13,7 @@
   var MIN_GAP = 0.03;            // Werte einer Runde liegen mindestens 3 % auseinander
   var BOARD_FIELDS = 30;         // Feld 30 ist das Ziel; man muss es nicht genau treffen
   var HURDLE_EVERY = 2;          // Hürde zwischen Feld 2|3, 4|5, … 28|29 (14 Hürden)
+  var CPU_LEVELS = ['easy', 'medium', 'hard'];
 
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
 
@@ -147,7 +148,9 @@
       wheelStart: Math.floor(rng() * cats.length),
       players: setup.players.map(function (p, i) {
         var name = String(p.name || '').trim() || ('Spieler ' + (i + 1));
-        return { id: i, name: name, color: p.color, pos: 0 };
+        var pl = { id: i, name: name, color: p.color, pos: 0 };
+        if (CPU_LEVELS.indexOf(p.cpu) >= 0) pl.cpu = p.cpu; // Computer-Gegner
+        return pl;
       }),
       deck: shuffle(pool, rng),
       discard: [],
@@ -424,7 +427,8 @@
       var n = state.players && state.players.length;
       if (!Array.isArray(state.players) || n < MIN_PLAYERS || n > MAX_PLAYERS || n > o.cards) return false;
       if (!state.players.every(function (p, i) {
-        return p && p.id === i && typeof p.name === 'string' && p.pos === Math.floor(p.pos) && p.pos >= 0 && p.pos <= BOARD_FIELDS;
+        return p && p.id === i && typeof p.name === 'string' && p.pos === Math.floor(p.pos) && p.pos >= 0 && p.pos <= BOARD_FIELDS &&
+          (p.cpu === undefined || CPU_LEVELS.indexOf(p.cpu) >= 0);
       })) return false;
       if (!Array.isArray(state.deck) || !Array.isArray(state.discard) || !Array.isArray(state.history)) return false;
       if (!state.deck.every(inPlay) || !state.discard.every(inPlay)) return false;
@@ -459,6 +463,85 @@
     } catch (e) { return false; }
   }
 
+  /* ---------- Computer-Gegner ----------
+     Der Computer kennt die echten Werte, schätzt sie aber unscharf: je leichter, desto größer der Fehler
+     (auf logarithmischer Skala, damit große und kleine Werte gleich behandelt werden). */
+  var CPU_NOISE = { easy: 2.6, medium: 1.3, hard: 0.7 };
+  var CPU_HURDLE = { easy: 0.45, medium: 0.65, hard: 0.8 };
+
+  function gauss(rng) {
+    var u = Math.max(1e-9, rng()), v = rng();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  /* Tipp des Computers am Zug: { iso, rank } */
+  function cpuGuess(state, data, rng) {
+    rng = rng || Math.random;
+    var id = currentPlayerId(state);
+    if (id === null) throw new Error('Niemand ist am Zug');
+    var level = state.players[id].cpu || 'medium';
+    var byIso = indexCountries(data);
+    var catId = state.round.categoryId;
+    var cat = category(data, catId);
+    // in kniffligen Kategorien liegt auch der Computer öfter daneben (wie Menschen)
+    var noise = CPU_NOISE[level] * (cat.level === 'schwer' && level !== 'easy' ? 1.4 : 1);
+    var guess = {};
+    state.round.cards.forEach(function (iso) {
+      var v = byIso[iso].values[catId];
+      guess[iso] = (v > 0 ? Math.log(v) : -30) + noise * gauss(rng);
+    });
+    var ranks = trueRanks(state.round.cards, function (iso) { return guess[iso]; }, cat.higherIsBetter !== false);
+    var free = state.round.cards.filter(function (iso) { return takenBy(state, iso) === null; });
+    var iso;
+    if (level === 'easy') iso = free[Math.floor(rng() * free.length)];
+    else {
+      // lieber ein Land am Rand (Rang 1 oder letzter Rang): da ist man sich sicherer
+      var mid = (state.options.cards + 1) / 2;
+      var best = -1;
+      free.forEach(function (x) {
+        var score = Math.abs(ranks[x] - mid) + rng() * (level === 'hard' ? 0.6 : 1.5);
+        if (score > best) { best = score; iso = x; }
+      });
+    }
+    var avail = availableRanks(state);
+    var rank = avail.reduce(function (a, b) { return Math.abs(b - ranks[iso]) < Math.abs(a - ranks[iso]) ? b : a; });
+    return { iso: iso, rank: rank };
+  }
+
+  /* Antwort des Computers an der Hürde: { correct, answer, sel }.
+     Bekannte (große) Länder weiß er öfter, kleine seltener. Falsche Antworten sind plausibel:
+     eine andere Hauptstadt derselben Region oder ein Nachbarland auf der Karte. */
+  function cpuHurdleAnswer(state, data, rng) {
+    rng = rng || Math.random;
+    var h = openHurdle(state);
+    if (!h) throw new Error('Keine offene Hürde');
+    var level = state.players[h.player].cpu || 'medium';
+    var c = indexCountries(data)[h.iso];
+    var pop = c.values.einwohner || 0;
+    var p = CPU_HURDLE[level] + (pop >= 30000000 ? 0.1 : pop < 2000000 ? -0.15 : 0) +
+      (h.type === 'map' ? 0.05 : level === 'easy' ? -0.1 : 0); // Hauptstadt schreiben fällt „Kindern“ schwerer
+    var right = rng() < Math.max(0.05, Math.min(0.97, p));
+    if (h.type === 'capital') {
+      var answer = c.capital;
+      if (!right) {
+        var others = data.countries.filter(function (x) { return x.iso !== c.iso && x.capital && x.region === c.region; });
+        if (!others.length) others = data.countries.filter(function (x) { return x.iso !== c.iso && x.capital; });
+        answer = others[Math.floor(rng() * others.length)].capital;
+      }
+      return { correct: capitalMatches(c, answer, data.countries), answer: answer, sel: null };
+    }
+    var sel = c.plan;
+    if (!right) {
+      var near = data.countries.filter(function (x) { return x.iso !== c.iso && x.plan != null && x.lat != null; }).map(function (x) {
+        var dx = (x.lon - c.lon) * Math.cos(c.lat * Math.PI / 180), dy = x.lat - c.lat;
+        return { plan: x.plan, d: dx * dx + dy * dy };
+      }).sort(function (a, b) { return a.d - b.d; });
+      var pick = level === 'easy' ? Math.floor(rng() * Math.min(6, near.length)) : Math.floor(rng() * Math.min(2, near.length));
+      sel = near[pick].plan;
+    }
+    return { correct: sel === c.plan, answer: 'Nummer ' + sel, sel: sel };
+  }
+
   function sortedCards(state) {
     if (!state.round.ranks) return state.round.cards.slice();
     return state.round.cards.slice().sort(function (a, b) { return state.round.ranks[a] - state.round.ranks[b]; });
@@ -475,6 +558,7 @@
     allGuessed: allGuessed, trueRanks: trueRanks, pointsFor: pointsFor, reveal: reveal,
     openHurdle: openHurdle, roundDone: roundDone, answerHurdle: answerHurdle, overrideHurdle: overrideHurdle,
     normalize: normalize, capitalMatches: capitalMatches,
-    isValidState: isValidState, sortedCards: sortedCards
+    isValidState: isValidState, sortedCards: sortedCards,
+    CPU_LEVELS: CPU_LEVELS, cpuGuess: cpuGuess, cpuHurdleAnswer: cpuHurdleAnswer
   };
 })(typeof window !== 'undefined' ? window : globalThis);

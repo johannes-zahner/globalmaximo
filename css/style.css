@@ -375,3 +375,20 @@ legend .muted{font-weight:700;margin-left:6px}
   .top-actions .ghost{flex:1 1 auto;padding:0 8px;white-space:nowrap;font-size:14px}
   .toast{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto}
 }
+/* Computer-Gegner */
+.name select{flex:none;min-height:40px;border:0;border-left:2px solid var(--line);background:transparent;font:800 14px var(--text);color:var(--muted);padding:0 4px 0 10px;border-radius:0}
+.name.is-cpu{background:#eef3fb;border-style:dashed}
+.name.is-cpu select{color:var(--navy)}
+.tag.cpu{background:#e9e2f8;color:#4b2a87}
+.seat.cpu{opacity:.75;border-style:dashed}
+.wlabel span:empty{display:none}
+.qmap.follow .zoom{display:none}
+.qmap.follow svg{pointer-events:none}
+.btn.cool:disabled,.tile.cool:disabled{opacity:.75}
+.ic.robot{width:15px;height:15px;vertical-align:-2px;margin-right:3px}
+.tag.cpu{display:inline-flex;align-items:center}
+.name select,.name input{min-height:44px}
+.name select{background:#e7eef8;color:var(--navy);border:0;border-radius:10px;margin-left:6px;padding:0 8px;font-weight:800}
+.name.is-cpu{background:#fff;border-style:solid}
+@media (max-width:600px){.tag.cpu .lv{display:none}}
+.names{margin-bottom:6px}.names-tip{margin:0 0 16px}

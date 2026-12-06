@@ -29,10 +29,22 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ALL_CATS = DATA.categories.map((c) => c.id);
-  const freshDraft = () => ({ count: 3, names: ['', '', '', '', ''], cards: 5, categories: ALL_CATS.slice(), easy: false, scope: 'main' });
+  const CPU_LABEL = { easy: 'leicht', medium: 'mittel', hard: 'schwer' };
+  const ROBOT = '<svg class="ic robot" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3" fill="currentColor"/><circle cx="9" cy="13" r="1.8" fill="#fff"/><circle cx="15" cy="13" r="1.8" fill="#fff"/><path d="M12 3v4M12 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="3" r="1.6" fill="currentColor"/><path d="M2 12v3M22 12v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const defaultName = (i, cpu) => (cpu ? `CPU ${COLORS[i].name}` : COLORS[i].name);
+  /* Spieler fürs neue Spiel aus dem Startbildschirm (mit Computer-Gegnern); null, wenn kein Mensch mitspielt */
+  function draftPlayers(d) {
+    const players = COLORS.slice(0, d.count).map((c, i) => {
+      const p = { name: (d.names[i] || '').trim() || defaultName(i, d.cpu[i]), color: i };
+      if (d.cpu[i]) p.cpu = d.cpu[i];
+      return p;
+    });
+    return players.some((p) => !p.cpu) ? players : null;
+  }
+  const freshDraft = () => ({ count: 3, names: ['', '', '', '', ''], cpu: ['', '', '', '', ''], cards: 5, categories: ALL_CATS.slice(), easy: false, scope: 'main' });
 
   // peek: Karten kurz ausblenden, um die Weltkarte zu sehen · anim: Figuren laufen gerade
-  const S = { online: null, localGame: null, rejoin: null, connecting: false, toastT: 0, moving: null, anim: false, peek: false, screen: 'setup', draft: freshDraft(), game: null, sel: null, busy: false, gen: 0, lockUntil: 0, shown: null, quiz: null, layout: null };
+  const S = { sharedUntil: 0, sharedT: 0, cpuActing: false, cpuT: 0, cpuKey: null, cpuPlan: null, online: null, localGame: null, rejoin: null, connecting: false, toastT: 0, moving: null, anim: false, peek: false, screen: 'setup', draft: freshDraft(), game: null, sel: null, busy: false, gen: 0, lockUntil: 0, shown: null, quiz: null, layout: null };
 
   /* ---------- Speichern ---------- */
   /* Online liegt der Spielstand in Firebase; lokal merkt sich das Gerät nur den Raum-Code.
@@ -48,6 +60,7 @@
     const n = Number(d.count);
     if (n >= L.MIN_PLAYERS && n <= L.MAX_PLAYERS) out.count = n;
     if (Array.isArray(d.names)) out.names = out.names.map((_, i) => (typeof d.names[i] === 'string' ? d.names[i].slice(0, 14) : ''));
+    if (Array.isArray(d.cpu)) out.cpu = out.cpu.map((_, i) => (L.CPU_LEVELS.includes(d.cpu[i]) ? d.cpu[i] : ''));
     if (L.CARD_MODES.includes(d.cards)) out.cards = d.cards;
     if (out.cards < out.count) out.cards = 5;
     if (Array.isArray(d.categories)) {
@@ -108,13 +121,14 @@
   const valueText = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n} ${big ? big + ' ' : ''}${c.unit}`; };
   const player = (id) => S.game.players[id];
   const symName = (p) => `<span class="sym" aria-hidden="true">${pal(p.color).sym}</span>${esc(p.name)}`;
-  const locked = () => S.busy || performance.now() < S.lockUntil || !!(S.online && S.online.acting);
+  const locked = () => S.busy || performance.now() < Math.max(S.lockUntil, S.sharedUntil) || !!(S.online && S.online.acting);
   /* Online spielt jedes Gerät seine eigenen Figuren; eine Figur ohne Gerät darf jeder spielen. */
   const seatOf = (id) => (S.online && S.online.doc ? S.online.doc.seats[id] : null);
-  const isMine = (id) => !!S.online && seatOf(id) === S.online.me;
-  const canAct = (id) => !S.online || id == null || seatOf(id) == null || seatOf(id) === S.online.me;
+  const isCpu = (id) => id != null && !!S.game && !!S.game.players[id] && !!S.game.players[id].cpu;
+  const isMine = (id) => !!S.online && !isCpu(id) && seatOf(id) === S.online.me;
+  const canAct = (id) => (isCpu(id) ? S.cpuActing : !S.online || id == null || seatOf(id) == null || seatOf(id) === S.online.me);
   /* Figur gehört einem anderen Gerät, das gerade nicht verbunden ist: dann darf man sie übernehmen. */
-  const seatGone = (id) => !!S.online && !!seatOf(id) && seatOf(id) !== S.online.me && !(S.online.present || {})[seatOf(id)];
+  const seatGone = (id) => !!S.online && !isCpu(id) && !!seatOf(id) && seatOf(id) !== S.online.me && !(S.online.present || {})[seatOf(id)];
   const takeBtn = (id) => `<button type="button" class="btn" data-take="${id}">Für ${esc(player(id).name)} weiterspielen</button>`;
   const lock = () => { S.lockUntil = performance.now() + TAP_LOCK_MS; };
   const shownPos = (id) => (S.shown ? S.shown[id] : player(id).pos);
@@ -176,7 +190,8 @@
     $('cardNote').textContent = d.count > 4 ? 'Bei 5 Spielern immer 5 Karten.' : d.cards === 4 ? 'Ränge 1 bis 4, kürzere Runden.' : 'Ränge 1 bis 5.';
     if ($('names').querySelectorAll('input').length !== d.count) {
       $('names').innerHTML = COLORS.slice(0, d.count).map((c, i) =>
-        `<label class="name"><span class="tok" style="${pvars(i)}" aria-hidden="true">${c.sym}</span><input id="name-${i}" data-i="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i < d.count - 1 ? 'next' : 'done'}" placeholder="${esc(c.name)}" value="${esc(d.names[i] || '')}" aria-label="Name Spieler ${i + 1} (${esc(c.name)})"></label>`).join('');
+        `<div class="name${d.cpu[i] ? ' is-cpu' : ''}"><span class="tok" style="${pvars(i)}" aria-hidden="true">${c.sym}</span><input id="name-${i}" data-i="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i < d.count - 1 ? 'next' : 'done'}" placeholder="${esc(defaultName(i, d.cpu[i]))}" value="${esc(d.names[i] || '')}" aria-label="Name Spieler ${i + 1} (${esc(c.name)})">
+          <select data-cpu="${i}" aria-label="Wer spielt ${esc(c.name)}?"><option value="">Mensch</option>${L.CPU_LEVELS.map((lv) => `<option value="${lv}"${d.cpu[i] === lv ? ' selected' : ''}>Computer ${CPU_LABEL[lv]}</option>`).join('')}</select></div>`).join('');
     }
     $('catPick').innerHTML = DATA.categories.map((c) => {
       const on = d.categories.includes(c.id);
@@ -245,6 +260,7 @@
     renderTray();
     sizeBoard();
     if (on) renderCards(opt);
+    cpuTick();
   }
 
   function renderPlayers(opt = {}) {
@@ -262,7 +278,7 @@
       const win = g.winners && g.winners.includes(p.id) && !S.shown;
       return `<li class="pl${isCur ? ' cur' : ''}${win ? ' win' : ''}" style="${pvars(p.color)}"${isCur ? ' aria-current="step"' : ''}>
         <span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="pn">${esc(p.name)}</span>
-        ${isMine(p.id) ? '<span class="tag you" title="Diese Figur spielst du">du</span>' : ''}${isCur ? `<span class="now">${p.id === cur ? 'ist dran' : 'an der Hürde'}</span>` : ''}${p.id === r.startPlayer && r.phase === 'guessing' ? '<span class="tag" title="Beginnt diese Runde">Start</span>' : ''}
+        ${isMine(p.id) ? '<span class="tag you" title="Diese Figur spielst du">du</span>' : ''}${p.cpu ? `<span class="tag cpu" title="Computer, ${CPU_LABEL[p.cpu]}" aria-label="Computer, ${CPU_LABEL[p.cpu]}">${ROBOT}<span class="lv">${CPU_LABEL[p.cpu]}</span></span>` : ''}${isCur ? `<span class="now">${p.id === cur ? 'ist dran' : 'an der Hürde'}</span>` : ''}${p.id === r.startPlayer && r.phase === 'guessing' ? '<span class="tag" title="Beginnt diese Runde">Start</span>' : ''}
         <span class="ps">${pos >= L.BOARD_FIELDS ? 'Ziel' : `<small>Feld</small>${pos}`}</span>${!hide && gain[p.id] && S.shown ? `<span class="gain">+${gain[p.id]}</span>` : ''}</li>`;
     }).join('');
   }
@@ -502,8 +518,8 @@
     if (rot.style.transition === 'none') { void rot.getBoundingClientRect(); rot.style.transition = ''; }
     el.querySelector('.hubic').innerHTML = `<g transform="scale(1.05) translate(-12 -12)"><g fill="currentColor">${CAT_ICON[c.id] || ''}</g></g>`;
     el.querySelector('.wlabel b').textContent = c.name;
-    el.querySelector('.wlabel span').textContent = n > 1 ? `Nächste Runde: ${L.category(DATA, cats[(k + 1) % n]).name}` : 'Nur diese Kategorie';
-    el.setAttribute('aria-label', `Kategorien-Rad. Diese Runde: ${c.name}.${n > 1 ? ` Nächste Runde: ${L.category(DATA, cats[(k + 1) % n]).name}.` : ''}`);
+    el.querySelector('.wlabel span').textContent = '';
+    el.setAttribute('aria-label', `Kategorien-Rad. Diese Runde: ${c.name}.`);
   }
 
   /* Karten im Innenfeld: nebeneinander, wenn sie groß genug werden, sonst als Zeilen untereinander.
@@ -602,6 +618,17 @@
 
   /* ---------- Aktionsleiste ---------- */
   function renderTray() {
+    renderTrayInner();
+    // gemeinsame Pause nach einem Schritt eines anderen Geräts: Knöpfe kurz ausgegraut statt Tipps zu schlucken
+    const now = performance.now();
+    const left = S.sharedUntil > now ? Math.max(S.sharedUntil, S.lockUntil) - now : 0;
+    if (left > 0 && !S.busy) {
+      $('tray').querySelectorAll('button').forEach((b) => { b.disabled = true; b.classList.add('cool'); });
+      clearTimeout(S.sharedT);
+      S.sharedT = setTimeout(() => { if (S.screen === 'game' && S.game) renderTray(); }, left + 30);
+    }
+  }
+  function renderTrayInner() {
     const g = S.game;
     const r = g.round;
     const tray = $('tray');
@@ -644,7 +671,9 @@
     // online sieht jeder, was der Spieler am Zug gerade gewählt hat
     let hint = me
       ? (S.sel ? `Auf welchen Rang kommt <b>${esc(BY[S.sel].name)}</b>?` : 'Tippe ein freies Land an.')
-      : (S.sel ? `Überlegt gerade: <b>${esc(BY[S.sel].name)}</b> …` : 'Wählt gerade ein Land …');
+      : isCpu(cur)
+        ? (S.sel ? `Der Computer legt auf <b>${esc(BY[S.sel].name)}</b> …` : 'Der Computer überlegt …')
+        : (S.sel ? `Überlegt gerade: <b>${esc(BY[S.sel].name)}</b> …` : 'Wählt gerade ein Land …');
     let extra = '';
     if (S.online && me && !isMine(cur)) hint = `${esc(p.name)} hat noch kein Gerät, du darfst für ${esc(p.name)} tippen. ${hint}`;
     if (S.online && seatGone(cur)) { hint = `${esc(p.name)} ist gerade nicht verbunden.`; extra = takeBtn(cur); }
@@ -689,6 +718,7 @@
     S.quiz = { step: 'ask', sel: null, view: null };
     openDialog('quiz');
     renderQuiz();
+    cpuTick();
     const c = BY[h.iso];
     say(`${player(h.player).name}: ${h.type === 'map' ? `Welche Nummer hat ${c.name} auf der Karte?` : `Wie heißt die Hauptstadt von ${c.name}?`}`);
   }
@@ -800,10 +830,16 @@
       if (h.type === 'capital') { answer = ($('qInput').value || '').trim(); correct = L.capitalMatches(c, answer, DATA.countries); }
       else { answer = S.quiz.sel ? `Nummer ${S.quiz.sel}` : ''; correct = S.quiz.sel === c.plan; }
     }
-    if (S.online) { onlineSubmitQuiz(h, correct, answer, S.quiz.sel); return; }
+    finishQuiz(h, correct, answer, S.quiz.sel);
+  }
+
+  /* Antwort werten (Mensch oder Computer) */
+  function finishQuiz(h, correct, answer, sel) {
+    const c = BY[h.iso];
+    if (S.online) { onlineSubmitQuiz(h, correct, answer, sel); return; }
     const before = S.game.players.map((p) => p.pos);
     S.game = L.answerHurdle(S.game, DATA, correct, answer, Math.random);
-    S.quiz = { step: 'result', hurdle: h, sel: S.quiz.sel, correct, answer, before, view: S.quiz.view };
+    S.quiz = { step: 'result', hurdle: h, sel, correct, answer, before, view: S.quiz.view };
     S.lockUntil = performance.now() + RESULT_LOCK_MS;
     save();
     renderQuiz();
@@ -885,6 +921,9 @@
       });
     };
     q.apply = apply;
+    // Zuschauer bei der Frage folgen dem Ausschnitt des antwortenden Spielers und zoomen nicht selbst
+    const follow = q.step === 'ask' && q.mine === false;
+    $('qMap').classList.toggle('follow', follow);
     const clampView = (v) => {
       const full = fit();
       v.w = Math.min(full.w, Math.max(40, v.w));
@@ -899,9 +938,26 @@
       const nw = v.w * factor, nh = v.h * factor;
       q.view = clampView({ x: cx - (cx - v.x) * (nw / v.w), y: cy - (cy - v.y) * (nh / v.h), w: nw, h: nh });
       apply();
+      share();
     };
     const toUnits = (px, py) => { const R = rect(); const v = q.view; return [v.x + ((px - R.left) / R.width) * v.w, v.y + ((py - R.top) / R.height) * v.h]; };
+    /* Ausschnitt mit den anderen Geräten teilen (Mitte + Breite; die Höhe passt jedes Gerät an seinen Bildschirm an) */
+    const share = () => { const v = q.view; shareView({ x: v.x + v.w / 2, y: v.y + v.h / 2, w: v.w }); };
+    q.setView = (c) => {
+      if (!svg.isConnected) return;
+      const full = fit();
+      const w = c.w, h = w * (full.h / full.w);
+      q.view = clampView({ x: c.x - w / 2, y: c.y - h / 2, w, h });
+      apply();
+    };
     apply();
+    if (q.remoteView) { q.setView(q.remoteView); q.remoteView = null; }
+    if (follow) return;
+    const touched = () => { q.touchAt = performance.now(); };
+    svg.addEventListener('pointerdown', touched);
+    svg.addEventListener('pointermove', (e) => { if (e.buttons) touched(); });
+    svg.addEventListener('wheel', touched, { passive: true });
+    $('qMap').querySelector('.zoom').addEventListener('pointerdown', touched);
 
     const pts = new Map();
     let gesture = null;
@@ -923,6 +979,7 @@
         if (!g0.moved) return;
         q.view = clampView({ ...g0.view, x: g0.view.x - (dx / R.width) * g0.view.w, y: g0.view.y - (dy / R.height) * g0.view.h });
         apply();
+        share();
       } else if (now.length >= 2 && g0.start.length >= 2) {
         const d0 = Math.hypot(g0.start[0].x - g0.start[1].x, g0.start[0].y - g0.start[1].y) || 1;
         const d1 = Math.hypot(now[0].x - now[1].x, now[0].y - now[1].y) || 1;
@@ -933,6 +990,7 @@
         const nw = v0.w * (d0 / d1), nh = v0.h * (d0 / d1);
         q.view = clampView({ x: ux - ((m1[0] - R.left) / R.width) * nw, y: uy - ((m1[1] - R.top) / R.height) * nh, w: nw, h: nh });
         apply();
+        share();
       }
     });
     const end = (e) => {
@@ -967,7 +1025,7 @@
       const b = e.target.closest('[data-z]');
       if (!b) return;
       const v = q.view;
-      if (b.dataset.z === 'all') { q.view = fit(); apply(); return; }
+      if (b.dataset.z === 'all') { q.view = fit(); apply(); share(); return; }
       // „+“ zoomt auf die gewählte Nummer, sonst auf die Mitte
       let cx = v.x + v.w / 2, cy = v.y + v.h / 2;
       const target = q.step === 'result' ? BY[q.hurdle.iso] : PLANNED.find((c) => c.plan === q.sel);
@@ -975,6 +1033,7 @@
       const f = b.dataset.z === 'in' ? 0.6 : 1 / 0.6;
       q.view = clampView({ x: cx - (v.w * f) / 2, y: cy - (v.h * f) / 2, w: v.w * f, h: v.h * f });
       apply();
+      share();
     });
   }
 
@@ -999,7 +1058,8 @@
 
   function startGame() {
     const d = S.draft;
-    const players = COLORS.slice(0, d.count).map((c, i) => ({ name: (d.names[i] || '').trim() || c.name, color: i }));
+    const players = draftPlayers(d);
+    if (!players) { toast('Mindestens ein Mensch muss mitspielen.', true); return; }
     newGameFrom(players, { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, scope: d.scope });
   }
 
@@ -1007,7 +1067,7 @@
     if (locked()) return;
     if (S.online) { onlineRematch(); return; }
     const g = S.game;
-    newGameFrom(g.players.map((p) => ({ name: p.name, color: p.color })), g.options);
+    newGameFrom(g.players.map((p) => (p.cpu ? { name: p.name, color: p.color, cpu: p.cpu } : { name: p.name, color: p.color })), g.options);
   }
 
   function pickCard(iso) {
@@ -1043,6 +1103,8 @@
   function undo() {
     if (locked()) return;
     if (S.online) { onlineUndo(); return; }
+    const last = S.game.round.guesses[S.game.round.guesses.length - 1];
+    if (!last || !canAct(last.player)) return;
     S.game = L.undoGuess(S.game);
     S.sel = null;
     lock();
@@ -1182,9 +1244,139 @@
     render();
   }
 
+  /* ---------- Computer-Gegner ----------
+     Der Computer spielt mit sichtbaren Pausen: erst ein Land wählen, dann den Rang legen; an der Hürde
+     tippt er die Antwort ein bzw. wählt die Nummer. Online steuert genau ein Gerät die Computer
+     (das mit der kleinsten Kennung unter den verbundenen), damit nichts doppelt passiert. */
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const CPU_FALLBACK_MS = 9000; // rührt sich der steuernde Computer nicht, übernimmt nach dieser Zeit jedes Gerät
+  function cpuDriver() {
+    const o = S.online;
+    if (!o) return true;
+    const ids = Object.keys(o.present || {}).filter((k) => /^[a-z0-9]{12}$/.test(k));
+    if (!ids.includes(o.me)) ids.push(o.me);
+    return ids.sort()[0] === o.me || performance.now() - (o.lastDocAt || 0) > CPU_FALLBACK_MS;
+  }
+  /* Was müsste der Computer gerade tun? { key, delay, run } oder null */
+  function cpuNeed() {
+    const g = S.game;
+    if (!g || S.screen !== 'game' || g.winners) return null;
+    // hinter „Neues Spiel?“ oder den Regeln wartet der Computer
+    if (!$('confirmNew').hidden || !$('rules').hidden) return null;
+    const r = g.round;
+    const cur = L.currentPlayerId(g);
+    if (r.phase === 'guessing' && isCpu(cur)) {
+      return S.sel
+        ? { key: `rank|${r.number}|${r.guesses.length}|${S.sel}`, delay: rnd(900, 1500), run: cpuRank }
+        : { key: `sel|${r.number}|${r.guesses.length}`, delay: rnd(1100, 1900), run: cpuSelect };
+    }
+    if (S.quiz && S.quiz.step === 'ask' && !$('quiz').hidden) {
+      const h = L.openHurdle(g);
+      if (h && isCpu(h.player)) return { key: `quiz|${hurdleKey(h)}`, delay: rnd(1300, 2000), run: cpuAnswer };
+    }
+    return null;
+  }
+  function cpuTick() {
+    if (S.cpuRunning) return; // der Computer tippt gerade eine Antwort
+    const need = cpuNeed();
+    const driver = need && cpuDriver();
+    // Schlüssel mit Spiel-Generation: nach „Neues Spiel“ oder Raumwechsel wird neu geplant
+    const key = need ? `${driver ? 'go' : 'wait'}|${need.key}#${S.gen}` : null;
+    if (key === S.cpuKey) return; // schon geplant
+    clearTimeout(S.cpuT);
+    S.cpuKey = key;
+    if (!need) return;
+    const gen = S.gen;
+    if (!driver) {
+      // ein anderes Gerät steuert den Computer; tut sich zu lange nichts, übernimmt dieses
+      S.cpuT = setTimeout(() => { if (gen === S.gen) { S.cpuKey = null; cpuTick(); } }, CPU_FALLBACK_MS + 500);
+      return;
+    }
+    S.cpuT = setTimeout(() => {
+      if (gen !== S.gen) return;
+      S.cpuKey = null;
+      const now = cpuNeed();
+      if (!now || now.key !== need.key || !cpuDriver()) { cpuTick(); return; }
+      if (S.busy || locked()) { S.cpuT = setTimeout(() => { S.cpuKey = null; cpuTick(); }, 400); S.cpuKey = key; return; }
+      need.run(need.key);
+    }, need.delay);
+  }
+  /* als Computer handeln; danach neu zeichnen, damit die Knöpfe wieder für die Menschen gelten */
+  const asCpu = (fn) => {
+    S.cpuActing = true;
+    try { fn(); } finally { S.cpuActing = false; }
+    if (!S.online && S.screen === 'game' && S.game && !S.busy) renderGame();
+  };
+  function cpuSelect(key) {
+    if (!isCpu(L.currentPlayerId(S.game)) || S.sel) return;
+    const plan = L.cpuGuess(S.game, DATA, Math.random);
+    S.cpuPlan = { ...plan, round: S.game.round.number, n: S.game.round.guesses.length };
+    asCpu(() => pickCard(plan.iso));
+  }
+  function cpuRank() {
+    const g = S.game;
+    if (!isCpu(L.currentPlayerId(g)) || !S.sel) return;
+    let p = S.cpuPlan;
+    if (!p || p.iso !== S.sel || p.round !== g.round.number || p.n !== g.round.guesses.length) {
+      // Auswahl kam von einem anderen Gerät: Rang für dieses Land neu schätzen
+      p = L.cpuGuess(g, DATA, Math.random);
+      if (p.iso !== S.sel) { asCpu(() => pickCard(S.sel)); return; }
+    }
+    S.cpuPlan = null;
+    asCpu(() => pickRank(p.rank));
+  }
+  async function cpuAnswer(key) {
+    const g = S.game;
+    const h = L.openHurdle(g);
+    if (!h || !isCpu(h.player) || !S.quiz || S.quiz.step !== 'ask') return;
+    // gleiche Hürde, gleiche Antwort (auch wenn das Senden wiederholt werden muss)
+    const hk = `${S.game.round.number}|${hurdleKey(h)}`;
+    if (!S.cpuAns || S.cpuAns.hk !== hk) S.cpuAns = { hk, a: L.cpuHurdleAnswer(g, DATA, Math.random) };
+    const a = S.cpuAns.a;
+    const still = () => S.quiz && S.quiz.step === 'ask' && hurdleKey(L.openHurdle(S.game)) === hurdleKey(h) && !$('quiz').hidden && cpuDriver();
+    const gen = S.gen;
+    S.cpuRunning = true;
+    try { await cpuAnswerSteps(h, a, still, gen); } finally { S.cpuRunning = false; }
+    if (gen === S.gen) cpuTick();
+  }
+  async function cpuAnswerSteps(h, a, still, gen) {
+    if (h.type === 'capital') {
+      // Buchstabe für Buchstabe eintippen
+      for (let i = 1; i <= a.answer.length; i++) {
+        await wait(motion() ? rnd(70, 140) : 0);
+        if (gen !== S.gen || !still()) return;
+        S.quiz.typed = a.answer.slice(0, i);
+        const inp = $('qInput');
+        if (inp) inp.value = S.quiz.typed;
+        if (S.online) sendLive({ typed: S.quiz.typed });
+      }
+    } else {
+      // erst in die Gegend zoomen, dann die Nummer wählen
+      const c = PLANNED.find((x) => x.plan === a.sel);
+      const look = (w) => {
+        if (!c || !S.quiz.setView) return;
+        const [x, y] = project(c.lat, c.lon);
+        S.quiz.setView({ x, y, w });
+        if (S.online) sendLive({ view: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, w } });
+      };
+      look(520);
+      await wait(motion() ? 800 : 0);
+      if (gen !== S.gen || !still()) return;
+      look(260);
+      await wait(motion() ? 700 : 0);
+      if (gen !== S.gen || !still()) return;
+      setMapSel(a.sel);
+      if (S.online) sendLive({ sel: a.sel });
+    }
+    await wait(1100);
+    for (let i = 0; i < 40 && locked(); i++) await wait(250);
+    if (gen !== S.gen || !still() || locked()) return;
+    finishQuiz(h, a.correct, a.answer, a.sel);
+  }
+
   /* ---------- Online-Spiel ---------- */
   const OL = window.GMOnline;
-  const ONLINE_V = 1;
+  const ONLINE_V = 2; // bei inkompatiblen Änderungen hochzählen: alte Geräte melden dann „bitte neu laden“
   const freshUi = (move = null) => ({ sel: null, results: false, move, quiz: null });
   const hurdleKey = (h) => (h ? `${h.at}-${h.player}-${h.iso}` : '');
 
@@ -1211,7 +1403,7 @@
       if (!Array.isArray(r.startPos) || r.startPos.length !== n || !r.startPos.every((x) => intIn(x, 0, L.BOARD_FIELDS))) return null;
       if (!r.results.every((x) => x && intIn(x.player, 0, n - 1) && r.cards.includes(x.iso) && intIn(x.rank, 1, k) && intIn(x.actual, 1, k) && intIn(x.points, 0, 2))) return null;
     }
-    const seats = d.seats.map((x) => (typeof x === 'string' && /^[a-z0-9]{12}$/.test(x) ? x : null));
+    const seats = d.seats.map((x, i) => (typeof x === 'string' && /^[a-z0-9]{12}$/.test(x) && !g.players[i].cpu ? x : null));
     const u = d.ui && typeof d.ui === 'object' ? d.ui : {};
     const ui = freshUi();
     if (r.phase === 'guessing' && r.cards.includes(u.sel) && !r.guesses.some((x) => x.iso === u.sel)) ui.sel = u.sel;
@@ -1277,6 +1469,7 @@
     const prev = o.doc;
     const pg = prev && prev.game;
     o.doc = d;
+    o.lastDocAt = performance.now();
     const g = d.game;
     if (!pg || pg.round.cards.join() !== g.round.cards.join() || pg.round.number !== g.round.number) $('cards').dataset.round = '';
     const revealNow = !!pg && pg.round.number === g.round.number && pg.round.cards.join() === g.round.cards.join() && pg.round.phase === 'guessing' && g.round.phase === 'revealed';
@@ -1294,7 +1487,7 @@
       else if (d.ui.quiz && d.ui.quiz.overruled && prev.ui.quiz && !prev.ui.quiz.overruled) step = 'als richtig gezählt';
     }
     if (step) {
-      S.lockUntil = Math.max(S.lockUntil, performance.now() + 1200);
+      S.sharedUntil = performance.now() + 1200;
       if (d.by && d.by !== o.me) toast(`${byName(d)}: ${step}`);
     }
     S.game = g;
@@ -1364,15 +1557,18 @@
     const key = `${uq.step}|${hurdleKey(h)}|${uq.overruled ? 1 : 0}|${seatOf(h.player) || '-'}`;
     if (S.quiz && S.quiz.key === key && !box.hidden) return;
     const same = S.quiz && S.quiz.step === uq.step && S.quiz.hk === hurdleKey(h);
-    const live = S.online.live && S.online.live.k === hurdleKey(h) ? S.online.live : null;
+    const lk = uq.step === 'ask' ? hurdleKey(h) : 'r' + hurdleKey(h);
+    const live = S.online.live && S.online.live.k === lk && S.online.live.by !== S.online.me ? S.online.live : null;
     S.quiz = {
       ...uq, key, hk: hurdleKey(h), confirm: false,
       view: same ? S.quiz.view : null, zoomed: same ? S.quiz.zoomed : false,
-      sel: uq.step === 'ask' ? (live ? live.sel : null) : uq.sel, typed: live ? live.typed : ''
+      sel: uq.step === 'ask' ? (live ? live.sel : null) : uq.sel, typed: live && uq.step === 'ask' ? live.typed : '',
+      remoteView: live && live.view ? live.view : null
     };
     if (box.hidden) openDialog('quiz');
     renderQuiz();
     if (uq.step === 'ask' && !S.quiz.mine) renderWatchTake();
+    cpuTick();
     if (uq.step === 'result') {
       S.lockUntil = performance.now() + RESULT_LOCK_MS;
       const c = BY[h.iso];
@@ -1401,28 +1597,68 @@
   }
 
   /* Was der Spieler an der Hürde gerade eintippt, sehen die anderen live. */
-  function pushLive() {
+  /* Live-Kanal neben dem Spielstand: Eingabe an der Hürde und der Kartenausschnitt (Zoom).
+     Bei der Frage führt das antwortende Gerät, beim Ergebnis darf jeder zoomen. */
+  const liveKey = (q) => (q ? (q.step === 'ask' ? q.hk : 'r' + q.hk) : '');
+  function sendLive(patch, now) {
     const o = S.online;
     const q = S.quiz;
-    if (!o || !q || q.step !== 'ask' || !q.mine) return;
+    if (!o || !o.room || !q) return;
+    const k = liveKey(q);
+    if (!o.liveOut || o.liveOut.k !== k) o.liveOut = { k, typed: '', sel: null, view: null };
+    Object.assign(o.liveOut, patch);
     clearTimeout(o.liveT);
-    o.liveT = setTimeout(() => {
-      const inp = $('qInput');
-      o.room.setLive({ k: q.hk, typed: inp && !inp.disabled ? inp.value.slice(0, 40) : '', sel: q.sel || null });
-    }, 180);
+    const send = () => {
+      const v = { k: o.liveOut.k, typed: o.liveOut.typed || '', by: o.me };
+      if (o.liveOut.sel) v.sel = o.liveOut.sel;
+      if (o.liveOut.view) v.view = o.liveOut.view;
+      o.room.setLive(v);
+    };
+    if (now) send(); else o.liveT = setTimeout(send, 140);
+  }
+  function pushLive() {
+    const q = S.quiz;
+    if (!S.online || !q || q.step !== 'ask' || !q.mine) return;
+    const inp = $('qInput');
+    sendLive({ typed: inp && !inp.disabled ? inp.value.slice(0, 40) : '', sel: q.sel || null });
+  }
+  function shareView(v) {
+    const q = S.quiz;
+    if (!S.online || !q || (q.step === 'ask' && !q.mine)) return;
+    const r = (x) => Math.round(x * 10) / 10;
+    sendLive({ view: { x: r(v.x), y: r(v.y), w: r(v.w) } });
   }
   function onLive(v) {
     const o = S.online;
     if (!o) return;
+    const fin = (x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e5;
+    const vw = v && v.view;
     o.live = v && typeof v === 'object' && typeof v.k === 'string'
-      ? { k: v.k, typed: typeof v.typed === 'string' ? v.typed.slice(0, 40) : '', sel: intIn(v.sel, 1, 999) ? v.sel : null }
+      ? {
+        k: v.k, typed: typeof v.typed === 'string' ? v.typed.slice(0, 40) : '', sel: intIn(v.sel, 1, 999) ? v.sel : null,
+        view: vw && fin(vw.x) && fin(vw.y) && fin(vw.w) && vw.w > 1 ? { x: vw.x, y: vw.y, w: vw.w } : null,
+        by: typeof v.by === 'string' ? v.by : ''
+      }
       : null;
     const q = S.quiz;
-    if (!q || q.step !== 'ask' || q.mine || !o.live || o.live.k !== q.hk || $('quiz').hidden) return;
-    q.typed = o.live.typed;
-    const inp = $('qInput');
-    if (inp) inp.value = q.typed;
-    if ($('qSvg') && q.sel !== o.live.sel) setMapSel(o.live.sel);
+    const lv = o.live;
+    if (!q || !lv || $('quiz').hidden || lv.k !== liveKey(q) || lv.by === o.me) return;
+    if (q.step === 'ask') {
+      if (q.mine) return;
+      q.typed = lv.typed;
+      const inp = $('qInput');
+      if (inp) inp.value = q.typed;
+      if ($('qSvg') && q.sel !== lv.sel) setMapSel(lv.sel);
+    }
+    if (lv.view) {
+      if (!q.setView) { q.remoteView = lv.view; return; }
+      // wer gerade selbst zoomt, wird nicht weggerissen: fremden Ausschnitt kurz danach übernehmen
+      const idle = performance.now() - (q.touchAt || 0);
+      q.pendingView = lv.view;
+      clearTimeout(q.viewT);
+      const applyPending = () => { if (S.quiz === q && q.pendingView) { q.setView(q.pendingView); q.pendingView = null; } };
+      if (idle > 700) applyPending(); else q.viewT = setTimeout(applyPending, 720 - idle);
+    }
   }
 
   /* Änderung am gemeinsamen Stand: fn ändert eine Kopie und gibt sie zurück (oder nichts = nichts tun). */
@@ -1485,13 +1721,13 @@
   });
   const onlineRematch = () => act((d) => {
     if (!d.game.winners) return null;
-    d.game = L.newGame(DATA, { players: d.game.players.map((p) => ({ name: p.name, color: p.color })), options: d.game.options }, Math.random);
+    d.game = L.newGame(DATA, { players: d.game.players.map((p) => (p.cpu ? { name: p.name, color: p.color, cpu: p.cpu } : { name: p.name, color: p.color })), options: d.game.options }, Math.random);
     d.ui = freshUi(d.ui.move);
     return d;
   });
   function onlineOpenQuiz() {
     const h = L.openHurdle(S.game);
-    S.online.room.setLive({ k: hurdleKey(h), typed: '', sel: null });
+    S.online.room.setLive({ k: hurdleKey(h), typed: '', by: S.online.me });
     act((d) => {
       if (d.ui.quiz || d.ui.results || !L.openHurdle(d.game)) return null;
       d.ui.quiz = { step: 'ask', opener: S.online.me };
@@ -1533,7 +1769,8 @@
   async function createOnline() {
     if (S.connecting) return;
     const d = S.draft;
-    const players = COLORS.slice(0, d.count).map((c, i) => ({ name: (d.names[i] || '').trim() || c.name, color: i }));
+    const players = draftPlayers(d);
+    if (!players) { toast('Mindestens ein Mensch muss mitspielen.', true); return; }
     const options = { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, scope: d.scope };
     const game = L.newGame(DATA, { players, options }, Math.random);
     setConnecting(true, 'Raum wird eröffnet …');
@@ -1576,13 +1813,14 @@
     const joinP = OL.join(code, {
         onDoc: (raw) => { if (S.online === o) onDoc(raw); },
         onLive: (v) => { if (S.online === o) onLive(v); },
-        onConn: (on) => { if (S.online === o) { const was = o.conn; o.conn = on || !o.hadConn; renderOnlineBadge(); if (on && o.hadConn && !was) toast('Wieder verbunden.'); if (on) o.hadConn = true; } },
+        onConn: (on) => { if (S.online === o) { const was = o.conn; o.conn = on || !o.hadConn; renderOnlineBadge(); if (on && o.hadConn && !was) toast('Wieder verbunden.'); if (on) o.hadConn = true; cpuTick(); } },
         onPresence: (v) => {
           if (S.online !== o) return;
           o.present = v && typeof v === 'object' ? v : {};
           if (!$('room').hidden) renderSeats();
           if (S.screen === 'game' && S.game && !S.busy) renderTray();
           if (S.quiz && S.quiz.step === 'ask' && !S.quiz.mine) renderWatchTake();
+          cpuTick();
         },
         onError: () => { if (S.online === o) { toast('Verbindung zum Raum verloren. Bitte neu beitreten.', true); leaveOnline(); } }
       });
@@ -1640,6 +1878,7 @@
     $('roomUrl').textContent = roomLink(o.code).replace(/^https?:\/\//, '');
     const present = o.present || {};
     $('seats').innerHTML = o.doc.game.players.map((p) => {
+      if (p.cpu) return `<div class="seatrow"><button type="button" class="seat cpu" disabled style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="sn">${esc(p.name)}</span><span class="ss">Computer · ${CPU_LABEL[p.cpu]}</span></button></div>`;
       const s = o.doc.seats[p.id];
       const st = s === o.me ? 'mine' : s ? 'taken' : 'free';
       const label = st === 'mine' ? 'Du' : st === 'taken' ? (present[s] ? 'spielt woanders' : 'nicht verbunden · übernehmen') : 'frei';
@@ -1647,7 +1886,7 @@
       const name = st === 'mine' ? `<label class="seatname"><span>Name</span><input type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" data-name="${p.id}" value="${esc(p.name)}" aria-label="Name für ${esc(pal(p.color).name)}"></label>` : '';
       return `<div class="seatrow">${btn}${name}</div>`;
     }).join('');
-    const mineCount = o.doc.seats.filter((x) => x === o.me).length;
+    const mineCount = o.doc.seats.filter((x, i) => x === o.me && !o.doc.game.players[i].cpu).length;
     $('roomDone').textContent = mineCount ? 'Fertig' : 'Nur zuschauen';
   }
   function toggleSeat(id) {
@@ -1656,7 +1895,7 @@
     // eine Figur, die gerade woanders gespielt wird, nur nach Rückfrage übernehmen
     if (s && s !== o.me && (o.present || {})[s] && !window.confirm(`${player(id).name} wird gerade auf einem anderen Gerät gespielt. Trotzdem übernehmen?`)) return;
     act((d) => {
-      if (!d.seats || d.seats[id] === undefined) return null;
+      if (!d.seats || d.seats[id] === undefined || d.game.players[id].cpu) return null;
       d.seats[id] = d.seats[id] === o.me ? null : o.me;
       return d;
     });
@@ -1707,6 +1946,15 @@
     $('names').addEventListener('input', (e) => {
       if (!e.target.dataset.i) return;
       S.draft.names[Number(e.target.dataset.i)] = e.target.value;
+      save();
+    });
+    $('names').addEventListener('change', (e) => {
+      const i = e.target.dataset.cpu;
+      if (i == null) return;
+      S.draft.cpu[Number(i)] = e.target.value;
+      const row = e.target.closest('.name');
+      row.classList.toggle('is-cpu', !!e.target.value);
+      row.querySelector('input').placeholder = defaultName(Number(i), e.target.value);
       save();
     });
     $('names').addEventListener('keydown', (e) => {
