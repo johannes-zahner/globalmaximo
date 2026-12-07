@@ -208,22 +208,21 @@
     $('addCpu').disabled = full;
     const nCpu = d.cpu.slice(0, d.count).filter(Boolean).length;
     $('countNote').textContent = `${d.count} Spieler${nCpu ? `, davon ${nCpu} Computer` : ''}${full ? ' · voll' : ''}`;
-    $('blastSeg').innerHTML = [['0', 'Hürden bleiben'], ['1', 'Hürden explodieren']].map(([v, t]) =>
-      `<button type="button" role="radio" aria-checked="${(v === '1') === d.explode}" class="${(v === '1') === d.explode ? 'on' : ''}" data-explode="${v}">${t}</button>`).join('');
-    $('blastNote').textContent = d.explode
-      ? 'Wer eine Hürde als Erster schafft, sprengt sie weg. Danach ziehen alle ohne Frage darüber, auch wer in dieser Runde dort noch wartet.'
-      : 'Jede Hürde gilt für alle.';
     $('catPick').innerHTML = DATA.categories.map((c) => {
       const on = d.categories.includes(c.id);
       return `<button type="button" class="catchip${on ? ' on' : ''}" data-cat="${c.id}" aria-pressed="${on}" style="--cc:${catColor(c.id)}"><span class="cicon">${catIcon(c.id)}</span><span class="cname2">${esc(c.name)}${c.level === 'schwer' ? '<small class="hard">knifflig</small>' : ''}</span></button>`;
     }).join('');
     $('catCount').textContent = `${d.categories.length} von ${ALL_CATS.length} gewählt`;
     $('catAll').textContent = d.categories.length === ALL_CATS.length ? 'Alle abwählen' : 'Alle wählen';
-    $('modeSeg').innerHTML = [['0', 'Normal'], ['1', 'Einfach']].map(([v, t]) =>
-      `<button type="button" role="radio" aria-checked="${(v === '1') === d.easy}" class="${(v === '1') === d.easy ? 'on' : ''}" data-easy="${v}">${t}</button>`).join('');
-    $('modeNote').innerHTML = d.easy
-      ? `Alle Hürden: ${icon('map', 'inl')}Land auf der Karte finden.`
-      : `Abwechselnd ${icon('map', 'inl')}Land finden und ${icon('capital', 'inl')}Hauptstadt.`;
+    // Hürden-Modus: Normal · Einfach · Explodieren (Explodieren spielt automatisch mit einfachen Hürden)
+    const hm = d.explode ? 'boom' : d.easy ? 'easy' : 'normal';
+    $('modeSeg').innerHTML = [['normal', 'Normal'], ['easy', 'Einfach'], ['boom', 'Explodieren']].map(([v, t]) =>
+      `<button type="button" role="radio" aria-checked="${v === hm}" class="${v === hm ? 'on' : ''}" data-hm="${v}">${t}</button>`).join('');
+    $('modeNote').innerHTML = hm === 'boom'
+      ? `Alle Hürden: ${icon('map', 'inl')}Land auf der Karte finden. Wer als Erster drüber kommt, sprengt sie weg – Wartende an derselben Hürde ziehen frei weiter.`
+      : hm === 'easy'
+        ? `Alle Hürden: ${icon('map', 'inl')}Land auf der Karte finden.`
+        : `Abwechselnd ${icon('map', 'inl')}Land finden und ${icon('capital', 'inl')}Hauptstadt.`;
     const nMain = DATA.countries.filter((c) => L.inScope(c, { scope: 'main' })).length;
     $('scopeSeg').innerHTML = [['main', `${nMain} Länder`], ['all', `Alle ${DATA.countries.length}`]].map(([v, t]) =>
       `<button type="button" role="radio" aria-checked="${v === d.scope}" class="${v === d.scope ? 'on' : ''}" data-scope="${v}">${t}</button>`).join('');
@@ -2109,13 +2108,6 @@
       save();
       renderSetup();
     });
-    $('blastSeg').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-explode]');
-      if (!b) return;
-      S.draft.explode = b.dataset.explode === '1';
-      save();
-      renderSetup();
-    });
     $('cardSeg').addEventListener('click', (e) => {
       const b = e.target.closest('[data-cards]');
       if (!b || b.disabled) return;
@@ -2163,9 +2155,11 @@
       renderSetup();
     });
     $('modeSeg').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-easy]');
+      const b = e.target.closest('[data-hm]');
       if (!b) return;
-      S.draft.easy = b.dataset.easy === '1';
+      const v = b.dataset.hm;
+      S.draft.explode = v === 'boom';
+      S.draft.easy = v === 'easy' || v === 'boom';
       save();
       renderSetup();
     });
