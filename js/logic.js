@@ -101,11 +101,27 @@
   function move(state, data, playerId, steps, rng, cleared) {
     var p = state.players[playerId];
     var target = p.pos + steps;
-    var h = hurdles().filter(function (x) { return x !== cleared && p.pos <= x && target > x; })[0];
+    var gone = state.blown || [];
+    var h = hurdles().filter(function (x) { return x !== cleared && gone.indexOf(x) < 0 && p.pos <= x && target > x; })[0];
     if (h === undefined) { p.pos = Math.min(target, BOARD_FIELDS); return; }
     p.pos = h;
     var q = drawQuestion(state, data, hurdleType(h, state.options), rng);
     state.round.hurdles.push({ player: playerId, at: h, type: q.type, iso: q.iso, remaining: target - h, answer: null, correct: null });
+  }
+
+  /* Explodierende Hürden: Wer eine Hürde als Erster schafft, sprengt sie weg. Wer in dieser Runde
+     noch an derselben Hürde wartet, zieht ohne Frage weiter. */
+  function blast(state, data, h, rng) {
+    if (!state.options.explode) return;
+    if (!state.blown) state.blown = [];
+    if (state.blown.indexOf(h.at) < 0) state.blown.push(h.at);
+    h.blast = true;
+    state.round.hurdles.slice().forEach(function (x) {
+      if (x === h || x.correct !== null || x.at !== h.at) return;
+      x.correct = true;
+      x.free = true;
+      move(state, data, x.player, x.remaining, rng, x.at);
+    });
   }
 
   function openHurdle(state) {
@@ -134,7 +150,7 @@
     var cats = (o.categories || []).filter(function (id, i, a) { return all.indexOf(id) >= 0 && a.indexOf(id) === i; });
     if (!cats.length) cats = all;
     cats = wheelOrder(data, cats, rng);
-    var options = { cards: cards, categories: cats, easy: !!o.easy, includeTerritories: !!o.includeTerritories, scope: o.scope === 'all' ? 'all' : 'main' };
+    var options = { cards: cards, categories: cats, easy: !!o.easy, explode: !!o.explode, includeTerritories: !!o.includeTerritories, scope: o.scope === 'all' ? 'all' : 'main' };
     // Stapel: alle Länder, die in mindestens einer gewählten Kategorie einen Wert haben
     var pool = data.countries.filter(function (c) {
       return inScope(c, options) && cats.some(function (id) { return c.values[id] != null; });
@@ -156,6 +172,7 @@
       discard: [],
       questions: { capital: { deck: [], last: null }, map: { deck: [], last: null } },
       round: null,
+      blown: [],
       winners: null,
       history: []
     };
@@ -336,7 +353,10 @@
     var h = openHurdle(state);
     h.correct = !!correct;
     h.answer = answer == null ? null : String(answer).slice(0, 60);
-    if (h.correct) move(state, data, h.player, h.remaining, rng || Math.random, h.at);
+    if (h.correct) {
+      blast(state, data, h, rng || Math.random);
+      move(state, data, h.player, h.remaining, rng || Math.random, h.at);
+    }
     checkWinners(state);
     return state;
   }
@@ -355,6 +375,7 @@
     h.correct = true;
     h.overruled = true;
     state.winners = null;
+    blast(state, data, h, rng || Math.random);
     move(state, data, h.player, h.remaining, rng || Math.random, h.at);
     checkWinners(state);
     return state;
@@ -447,6 +468,9 @@
           r.guesses.filter(function (y) { return y.iso === x.iso; }).length === 1;
       })) return false;
       var hs = hurdles();
+      var gone = state.blown === undefined ? [] : state.blown;
+      if (!Array.isArray(gone) || (gone.length && !o.explode)) return false;
+      if (!gone.every(function (x, i) { return hs.indexOf(x) >= 0 && gone.indexOf(x) === i; })) return false;
       if (!r.hurdles.every(function (h) {
         return h && exists(h.iso) && h.player >= 0 && h.player < n && (h.type === 'map' || (h.type === 'capital' && !o.easy)) &&
           hs.indexOf(h.at) >= 0 && (h.remaining === 1 || h.remaining === 2) && (h.type !== 'map' || byIso[h.iso].plan != null) &&
@@ -454,6 +478,7 @@
       })) return false;
       var open = openHurdle(state);
       if (open && state.players[open.player].pos !== open.at) return false;
+      if (open && gone.indexOf(open.at) >= 0) return false;
       if (state.winners != null) {
         if (!Array.isArray(state.winners) || !state.winners.length || open) return false;
         if (!state.winners.every(function (id) { return state.players[id] && state.players[id].pos >= BOARD_FIELDS; })) return false;

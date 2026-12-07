@@ -392,3 +392,36 @@ legend .muted{font-weight:700;margin-left:6px}
 .name.is-cpu{background:#fff;border-style:solid}
 @media (max-width:600px){.tag.cpu .lv{display:none}}
 .names{margin-bottom:6px}.names-tip{margin:0 0 16px}
+/* Startbildschirm: Mitspieler untereinander, + Spieler / + Computer */
+.names{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;max-width:560px}
+.name .tok{flex:none}
+.name .tok .ic.robot{width:18px;height:18px;margin:0;color:currentColor}
+.name .who{flex:none;font:800 13px var(--text);color:var(--muted);padding:0 6px}
+.name .del{flex:none;width:44px;height:44px;border:0;border-radius:10px;background:transparent;font:700 26px/1 var(--text);color:var(--muted)}
+.name .del:disabled{opacity:.25}
+.name .del:not(:disabled):active{background:#fde4e7;color:#b3132a}
+.name.is-cpu{background:#f3f6fb;border-style:dashed}
+.add-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.btn.add{min-height:48px;border-style:dashed}
+.btn.add span{font-size:22px;line-height:1;margin-right:2px}
+.join{margin:22px 0 0}
+#blastSeg{margin-top:8px}
+/* Explodierende Hürden */
+.hurdle.gone .badge{display:none}
+.hurdle.gone line{stroke:#b07a3c;stroke-opacity:.55;stroke-dasharray:1 7}
+.burst{animation:burst 1s ease-out forwards;transform-box:fill-box;transform-origin:center}
+.burst circle{fill:#ffb703;stroke:#d7263d;stroke-width:4}
+.burst line{stroke:#d7263d;stroke-width:5;stroke-linecap:round}
+@keyframes burst{0%{transform:scale(.3);opacity:1}55%{opacity:1}100%{transform:scale(1.9);opacity:0}}
+/* Hürde „Land finden“: gewähltes Land einfärben */
+.land path.l-chosen{fill:#ffc94a;stroke:#0f2c63;stroke-width:2px;stroke-opacity:1}
+.land path.l-right{fill:#3dbb7a;stroke:#0b5a33;stroke-width:2px;stroke-opacity:1}
+.land path.l-wrong{fill:#ef6b7d;stroke:#8f1022;stroke-width:2px;stroke-opacity:1}
+/* Weltkarte auf dem Spielplan zoomen */
+.board.map-free .inside{pointer-events:none}
+.board.map-free .bsvg{touch-action:pan-x pan-y}
+.board.map-free.map-zoomed .bsvg{touch-action:none}
+.board.map-free .mapbox{cursor:grab}
+.bzoom{left:auto;bottom:auto;transform:translate(-100%,-100%);z-index:3}
+.bzoom[hidden]{display:none}
+@media (min-width:601px){.board.map-free .bsvg{touch-action:none}}

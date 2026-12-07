@@ -38,23 +38,15 @@
     <div class="box">
       <div class="box-text">
         <h1 id="setupTitle">Globalmaximo</h1>
-        <p class="lead">Länderkarten liegen aus, ein Rad bestimmt die Kategorie der Runde. Reihum legt jeder sein Zahlenplättchen auf ein freies Land und tippt, auf welchem Rang es landet. Volltreffer bringt 2 Felder, einen Rang daneben 1 Feld. Alle 2 Felder wartet eine Hürde: Land auf der Karte finden oder Hauptstadt nennen. Wer zuerst Feld 30 erreicht, gewinnt.</p>
-        <form class="join" id="joinForm" autocomplete="off">
-          <div class="join-t"><b>Online mitspielen?</b> Code vom Gastgeber eingeben <span class="muted" id="joinEx">(z. B. K7MX)</span>:</div>
-          <div class="join-row">
-            <label class="sr-only" for="joinCode">Raum-Code</label>
-            <input id="joinCode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Code" aria-describedby="joinEx">
-            <button type="submit" class="btn primary" id="btnJoin">Mitspielen</button>
-            <button type="button" class="btn" id="btnRejoin" hidden>Zurück in Raum</button>
-          </div>
-          <p class="muted fine" id="joinNote" role="status"></p>
-        </form>
         <fieldset class="field">
-          <legend>Wie viele spielen mit?</legend>
-          <div class="seg" id="countSeg" role="radiogroup" aria-label="Anzahl Spieler"></div>
+          <legend>Wer spielt mit? <span class="muted" id="countNote"></span></legend>
+          <div class="names" id="names"></div>
+          <div class="add-row" id="addRow">
+            <button type="button" class="btn add" id="addHuman"><span aria-hidden="true">+</span> Spieler</button>
+            <button type="button" class="btn add" id="addCpu"><span aria-hidden="true">+</span> Computer</button>
+          </div>
+          <p class="muted fine names-tip">Computer: leicht (wie ein Kind), mittel (wie ein Erwachsener) oder schwer (für Geografie-Fans).</p>
         </fieldset>
-        <div class="names" id="names"></div>
-        <p class="muted fine names-tip">Tipp: Jeder Platz kann auch vom Computer gespielt werden: leicht (wie ein Kind), mittel (wie ein Erwachsener) oder schwer (für Geografie-Fans).</p>
         <fieldset class="field">
           <legend>Mit welchen Kategorien spielt ihr? <span class="muted" id="catCount"></span> <button type="button" class="linkbtn" id="catAll">Alle wählen</button></legend>
           <div class="catgrid" id="catPick" role="group" aria-label="Kategorien wählen"></div>
@@ -70,7 +62,8 @@
         </fieldset>
         <fieldset class="field">
           <legend>Hürden</legend>
-          <div class="seg-row"><div class="seg wide" id="modeSeg" role="radiogroup" aria-label="Hürden"></div><span class="muted" id="modeNote"></span></div>
+          <div class="seg-row"><div class="seg wide" id="modeSeg" role="radiogroup" aria-label="Hürdenfragen"></div><span class="muted" id="modeNote"></span></div>
+          <div class="seg-row"><div class="seg wide" id="blastSeg" role="radiogroup" aria-label="Hürden bleiben oder explodieren"></div><span class="muted" id="blastNote"></span></div>
         </fieldset>
         <div class="setup-actions">
           <button type="button" class="btn primary big" id="btnStart">Auf diesem Gerät spielen</button>
@@ -78,6 +71,16 @@
           <button type="button" class="btn big" id="btnResume" hidden>Weiterspielen</button>
           <span class="muted" id="poolInfo"></span>
         </div>
+        <form class="join" id="joinForm" autocomplete="off">
+          <div class="join-t"><b>Online mitspielen?</b> Code vom Gastgeber eingeben <span class="muted" id="joinEx">(z. B. K7MX)</span>:</div>
+          <div class="join-row">
+            <label class="sr-only" for="joinCode">Raum-Code</label>
+            <input id="joinCode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Code" aria-describedby="joinEx">
+            <button type="submit" class="btn primary" id="btnJoin">Mitspielen</button>
+            <button type="button" class="btn" id="btnRejoin" hidden>Zurück in Raum</button>
+          </div>
+          <p class="muted fine" id="joinNote" role="status"></p>
+        </form>
       </div>
       <div class="fan" id="fan" aria-hidden="true"></div>
     </div>
@@ -86,7 +89,7 @@
   <main id="game" class="game" hidden>
     <ol class="players" id="players" aria-label="Spielstand"></ol>
     <div class="table" id="table">
-      <div class="board" id="board"><div class="bsvg" id="bsvg"></div><div class="inside" id="inside"><div class="wheel" id="wheel" role="img"></div><div class="cards" id="cards"></div></div><div class="pieces" id="pieces"></div></div>
+      <div class="board" id="board"><div class="bsvg" id="bsvg"></div><div class="inside" id="inside"><div class="wheel" id="wheel" role="img"></div><div class="cards" id="cards"></div></div><div class="pieces" id="pieces"></div><div class="zoom bzoom" id="bzoom" hidden><button type="button" class="btn" data-bz="in" aria-label="Weltkarte vergrößern">+</button><button type="button" class="btn" data-bz="out" aria-label="Weltkarte verkleinern">−</button><button type="button" class="btn" data-bz="all">Welt</button></div></div>
     </div>
     <section class="tray" id="tray" aria-label="Aktionen"></section>
   </main>
@@ -111,7 +114,8 @@
         <span class="rule-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.3" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M14.7 14.7 20.6 20.6" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg><b>Lupe:</b> das Land auf der Weltkarte finden und seine Nummer antippen.</span>
         <span class="rule-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 20.8h22V22.5H1zM2 13h3.2v7.8H2zM5.9 7.2h2.9v13.6H5.9zM6.8 7.2l.55-3.6.55 3.6zM9.6 15h4.8v5.8H9.6zM10.2 12.6h3.6V15h-3.6zM10 12.6a2 2 0 0 1 4 0zM11.75 8.3h.5v2.4h-.5zM15.2 10h3.1v10.8h-3.1zM18.9 14.2h3.1v6.6h-3.1z"/></svg><b>Skyline:</b> die Hauptstadt eintippen.</span>
         In der <b>einfachen Version</b> sind alle Hürden „Land finden“.
-        Richtig: die restlichen Schritte gehen. Falsch: vor der Hürde stehen bleiben und nächste Runde neu versuchen. Bei Streit entscheidet der Tisch.</li>
+        Richtig: die restlichen Schritte gehen. Falsch: vor der Hürde stehen bleiben und nächste Runde neu versuchen. Bei Streit entscheidet der Tisch.<br>
+        Variante <b>Hürden explodieren</b> (Startbildschirm): Wer eine Hürde als Erster schafft, sprengt sie weg. Wer in dieser Runde noch davor wartet, zieht ohne Frage weiter; danach kommen alle frei vorbei. Wer an der Hürde schon falsch geantwortet hat, zieht erst nächste Runde weiter.</li>
       <li><b>Ziel</b> ist Feld 30. Man muss es nicht genau treffen. Kommen mehrere in derselben Runde an, gewinnen sie gemeinsam.</li>
       <li>Der Balken auf der Rückseite zeigt den Wert auf einer Skala über alle Länder, der Strich markiert Deutschland zum Vergleich.</li>
       <li>Die Karten liegen mitten auf dem Spielplan. Mit <b>Weltkarte</b> oben blendet man sie kurz aus.</li>

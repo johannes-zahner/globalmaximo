@@ -41,7 +41,7 @@
     });
     return players.some((p) => !p.cpu) ? players : null;
   }
-  const freshDraft = () => ({ count: 3, names: ['', '', '', '', ''], cpu: ['', '', '', '', ''], cards: 5, categories: ALL_CATS.slice(), easy: false, scope: 'main' });
+  const freshDraft = () => ({ count: 3, names: ['', '', '', '', ''], cpu: ['', '', '', '', ''], cards: 5, categories: ALL_CATS.slice(), easy: false, explode: false, scope: 'main' });
 
   // peek: Karten kurz ausblenden, um die Weltkarte zu sehen · anim: Figuren laufen gerade
   const S = { sharedUntil: 0, sharedT: 0, cpuActing: false, cpuT: 0, cpuKey: null, cpuPlan: null, online: null, localGame: null, rejoin: null, connecting: false, toastT: 0, moving: null, anim: false, peek: false, screen: 'setup', draft: freshDraft(), game: null, sel: null, busy: false, gen: 0, lockUntil: 0, shown: null, quiz: null, layout: null };
@@ -68,6 +68,9 @@
       if (cats.length) out.categories = cats;
     }
     out.easy = d.easy === true;
+    out.explode = d.explode === true;
+    // mindestens ein Mensch
+    if (!out.cpu.slice(0, out.count).some((c) => !c)) out.cpu[0] = '';
     out.scope = d.scope === 'all' ? 'all' : 'main';
     return out;
   }
@@ -104,8 +107,10 @@
   const catIcon = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="currentColor">${CAT_ICON[id] || '<circle cx="12" cy="12" r="6"/>'}</g></svg>`;
   const icon = (type, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON[type]}</svg>`;
   /* Weltkarte: ein Pfad pro Land, Farben wie auf der Wikimedia-Karte */
-  const LAND = MAP.countries.map((c) => `<path fill="${c.c}" d="${c.d}"/>`).join('');
-  const nextHurdle = (pos) => L.hurdles().find((h) => h >= pos);
+  const LAND = MAP.countries.map((c) => `<path data-i="${c.i}" fill="${c.c}" d="${c.d}"/>`).join('');
+  const PLAN_ISO = {};
+  DATA.countries.forEach((c) => { if (c.plan != null) PLAN_ISO[c.plan] = c.iso; });
+  const nextHurdle = (pos) => L.hurdles().find((h) => h >= pos && !((S.game && S.game.blown) || []).includes(h));
   const pal = (i) => COLORS[i] || COLORS[0];
   const pvars = (i) => `--pc:${pal(i).hex};--pt:${pal(i).text}`;
   const cat = () => L.category(DATA, S.game ? S.game.round.categoryId : ALL_CATS[0]);
@@ -183,16 +188,31 @@
 
   function renderSetup() {
     const d = S.draft;
-    $('countSeg').innerHTML = [2, 3, 4, 5].map((n) =>
-      `<button type="button" role="radio" aria-checked="${n === d.count}" class="${n === d.count ? 'on' : ''}" data-n="${n}">${n}</button>`).join('');
     $('cardSeg').innerHTML = L.CARD_MODES.map((n) =>
       `<button type="button" role="radio" aria-checked="${n === d.cards}" class="${n === d.cards ? 'on' : ''}" data-cards="${n}" ${n < d.count ? 'disabled' : ''}>${n}</button>`).join('');
     $('cardNote').textContent = d.count > 4 ? 'Bei 5 Spielern immer 5 Karten.' : d.cards === 4 ? 'Ränge 1 bis 4, kürzere Runden.' : 'Ränge 1 bis 5.';
-    if ($('names').querySelectorAll('input').length !== d.count) {
-      $('names').innerHTML = COLORS.slice(0, d.count).map((c, i) =>
-        `<div class="name${d.cpu[i] ? ' is-cpu' : ''}"><span class="tok" style="${pvars(i)}" aria-hidden="true">${c.sym}</span><input id="name-${i}" data-i="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i < d.count - 1 ? 'next' : 'done'}" placeholder="${esc(defaultName(i, d.cpu[i]))}" value="${esc(d.names[i] || '')}" aria-label="Name Spieler ${i + 1} (${esc(c.name)})">
-          <select data-cpu="${i}" aria-label="Wer spielt ${esc(c.name)}?"><option value="">Mensch</option>${L.CPU_LEVELS.map((lv) => `<option value="${lv}"${d.cpu[i] === lv ? ' selected' : ''}>Computer ${CPU_LABEL[lv]}</option>`).join('')}</select></div>`).join('');
+    const sig = d.cpu.slice(0, d.count).map((c) => c || 'h').join(',');
+    if ($('names').dataset.sig !== sig) {
+      $('names').dataset.sig = sig;
+      const humans = d.cpu.slice(0, d.count).filter((c) => !c).length;
+      $('names').innerHTML = COLORS.slice(0, d.count).map((c, i) => {
+        const cpu = d.cpu[i];
+        const canDel = d.count > L.MIN_PLAYERS && (cpu || humans > 1);
+        return `<div class="name${cpu ? ' is-cpu' : ''}"><span class="tok" style="${pvars(i)}" aria-hidden="true">${cpu ? ROBOT : c.sym}</span><input id="name-${i}" data-i="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i < d.count - 1 ? 'next' : 'done'}" placeholder="${esc(defaultName(i, cpu))}" value="${esc(d.names[i] || '')}" aria-label="Name ${cpu ? 'Computer' : 'Spieler'} ${i + 1} (${esc(c.name)})">${cpu
+          ? `<select data-cpu="${i}" aria-label="Stärke Computer ${esc(c.name)}">${L.CPU_LEVELS.map((lv) => `<option value="${lv}"${cpu === lv ? ' selected' : ''}>${CPU_LABEL[lv]}</option>`).join('')}</select>`
+          : '<span class="who">Mensch</span>'}<button type="button" class="del" data-del="${i}" ${canDel ? '' : 'disabled'} aria-label="${esc(d.names[i] || defaultName(i, cpu))} entfernen">×</button></div>`;
+      }).join('');
     }
+    const full = d.count >= L.MAX_PLAYERS;
+    $('addHuman').disabled = full;
+    $('addCpu').disabled = full;
+    const nCpu = d.cpu.slice(0, d.count).filter(Boolean).length;
+    $('countNote').textContent = `${d.count} Spieler${nCpu ? `, davon ${nCpu} Computer` : ''}${full ? ' · voll' : ''}`;
+    $('blastSeg').innerHTML = [['0', 'Hürden bleiben'], ['1', 'Hürden explodieren']].map(([v, t]) =>
+      `<button type="button" role="radio" aria-checked="${(v === '1') === d.explode}" class="${(v === '1') === d.explode ? 'on' : ''}" data-explode="${v}">${t}</button>`).join('');
+    $('blastNote').textContent = d.explode
+      ? 'Wer eine Hürde als Erster schafft, sprengt sie weg. Danach ziehen alle ohne Frage darüber, auch wer in dieser Runde dort noch wartet.'
+      : 'Jede Hürde gilt für alle.';
     $('catPick').innerHTML = DATA.categories.map((c) => {
       const on = d.categories.includes(c.id);
       return `<button type="button" class="catchip${on ? ' on' : ''}" data-cat="${c.id}" aria-pressed="${on}" style="--cc:${catColor(c.id)}"><span class="cicon">${catIcon(c.id)}</span><span class="cname2">${esc(c.name)}${c.level === 'schwer' ? '<small class="hard">knifflig</small>' : ''}</span></button>`;
@@ -426,8 +446,25 @@
         <rect class="lane" x="${G.m}" y="${G.m}" width="${G.W - 2 * G.m}" height="${G.H - 2 * G.m}" rx="${G.rc.toFixed(1)}" stroke-width="${(G.r * 2.5).toFixed(1)}"/>
         <svg class="mapbox" x="${G.map.x.toFixed(1)}" y="${G.map.y.toFixed(1)}" width="${G.map.w.toFixed(1)}" height="${G.map.h.toFixed(1)}" viewBox="0 0 ${MAP.w} ${MAP.h}"><g class="land">${LAND}</g></svg>
         ${fields}${bars}</svg>`;
+      const bz = $('bzoom');
+      bz.style.left = `calc(${(G.map.x + G.map.w).toFixed(1)} * var(--u) - 8px)`;
+      bz.style.top = `calc(${(G.map.y + G.map.h).toFixed(1)} * var(--u) - 8px)`;
     }
+    const bid = `${g.wheelStart}|${g.options.categories.join()}|${g.players.map((p) => p.name).join()}`;
+    if (S.bviewId !== bid) { S.bview = null; S.bviewId = bid; } // neues Spiel: Weltkarte wieder ganz
+    applyBoardView();
     el.querySelectorAll('.hurdle').forEach((b) => b.classList.toggle('active', !!open && !S.busy && !S.shown && Number(b.dataset.h) === open.at));
+    // Explodierende Hürden: erst sprengen, wenn das Quiz zu ist
+    const gid = `${g.wheelStart}|${g.options.categories.join()}|${g.players.map((p) => p.name).join()}`;
+    const prev = S.blownShown && S.blownShown.id === gid ? S.blownShown.list : null;
+    const gone = S.quiz && prev ? prev.filter((f) => (g.blown || []).includes(f)) : (g.blown || []).slice();
+    S.blownShown = { id: gid, list: gone };
+    el.querySelectorAll('.hurdle').forEach((b) => {
+      const f = Number(b.dataset.h);
+      const isGone = gone.includes(f);
+      if (isGone && prev && !prev.includes(f) && !b.classList.contains('gone')) boom(el, G, f);
+      b.classList.toggle('gone', isGone);
+    });
     el.querySelectorAll('.field.goal').forEach((f) => f.classList.toggle('win', !!g.winners && !S.shown));
     const pieces = $('pieces');
     if (pieces.dataset.k !== g.players.map((p) => p.color).join()) {
@@ -435,6 +472,98 @@
       pieces.innerHTML = g.players.map((p) => `<span class="piece tok" data-p="${p.id}" style="${pvars(p.color)}" aria-hidden="true">${pal(p.color).sym}</span>`).join('');
     }
     placePieces(G);
+  }
+
+  /* Weltkarte auf dem Spielplan: zoombar, sobald keine Karten darüber liegen (zwei Finger, Mausrad, Knöpfe) */
+  const mapFree = () => S.screen === 'game' && !!S.game && !cardsOn() && !S.quiz;
+  function clampBoard(v) {
+    const w = Math.min(MAP.w, Math.max(60, v.w)), h = w * (MAP.h / MAP.w);
+    if (w >= MAP.w) return null;
+    return { x: Math.min(MAP.w - w, Math.max(0, v.x)), y: Math.min(MAP.h - h, Math.max(0, v.y)), w, h };
+  }
+  function applyBoardView() {
+    const m = document.querySelector('#bsvg .mapbox');
+    const v = S.bview || { x: 0, y: 0, w: MAP.w, h: MAP.h };
+    if (m) m.setAttribute('viewBox', `${v.x.toFixed(2)} ${v.y.toFixed(2)} ${v.w.toFixed(2)} ${v.h.toFixed(2)}`);
+    const free = mapFree();
+    $('board').classList.toggle('map-free', free);
+    $('board').classList.toggle('map-zoomed', !!S.bview);
+    $('bzoom').hidden = !free;
+  }
+  function zoomBoard(f, cx, cy) {
+    const v = S.bview || { x: 0, y: 0, w: MAP.w, h: MAP.h };
+    if (cx == null) { cx = v.x + v.w / 2; cy = v.y + v.h / 2; }
+    const nw = v.w * f, nh = v.h * f;
+    S.bview = clampBoard({ x: cx - (cx - v.x) * (nw / v.w), y: cy - (cy - v.y) * (nh / v.h), w: nw, h: nh });
+    applyBoardView();
+  }
+  function initBoardZoom() {
+    const host = $('bsvg');
+    const pts = new Map();
+    let g0 = null;
+    const box = () => document.querySelector('#bsvg .mapbox').getBoundingClientRect();
+    const cur = () => S.bview || { x: 0, y: 0, w: MAP.w, h: MAP.h };
+    const units = (px, py) => { const R = box(), v = cur(); return [v.x + ((px - R.left) / R.width) * v.w, v.y + ((py - R.top) / R.height) * v.h]; };
+    const inMap = (e) => { const R = box(); return e.clientX >= R.left && e.clientX <= R.right && e.clientY >= R.top && e.clientY <= R.bottom; };
+    host.addEventListener('pointerdown', (e) => {
+      if (!mapFree() || !inMap(e)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { host.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
+      g0 = { view: { ...cur() }, start: [...pts.values()].map((p) => ({ ...p })) };
+    });
+    host.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId) || !g0) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const R = box(), now = [...pts.values()], v0 = g0.view;
+      if (now.length === 1 && g0.start.length === 1) {
+        if (!S.bview) return; // ganz herausgezoomt: nichts zu schieben
+        const dx = now[0].x - g0.start[0].x, dy = now[0].y - g0.start[0].y;
+        S.bview = clampBoard({ ...v0, x: v0.x - (dx / R.width) * v0.w, y: v0.y - (dy / R.height) * v0.h });
+      } else if (now.length >= 2 && g0.start.length >= 2) {
+        const d0 = Math.hypot(g0.start[0].x - g0.start[1].x, g0.start[0].y - g0.start[1].y) || 1;
+        const d1 = Math.hypot(now[0].x - now[1].x, now[0].y - now[1].y) || 1;
+        const m0 = [(g0.start[0].x + g0.start[1].x) / 2, (g0.start[0].y + g0.start[1].y) / 2];
+        const m1 = [(now[0].x + now[1].x) / 2, (now[0].y + now[1].y) / 2];
+        const ux = v0.x + ((m0[0] - R.left) / R.width) * v0.w, uy = v0.y + ((m0[1] - R.top) / R.height) * v0.h;
+        const nw = v0.w * (d0 / d1), nh = v0.h * (d0 / d1);
+        S.bview = clampBoard({ x: ux - ((m1[0] - R.left) / R.width) * nw, y: uy - ((m1[1] - R.top) / R.height) * nh, w: nw, h: nh });
+      } else return;
+      applyBoardView();
+    });
+    const end = (e) => {
+      if (!pts.delete(e.pointerId)) return;
+      g0 = pts.size ? { view: { ...cur() }, start: [...pts.values()].map((p) => ({ ...p })) } : null;
+    };
+    host.addEventListener('pointerup', end);
+    host.addEventListener('pointercancel', end);
+    host.addEventListener('wheel', (e) => {
+      if (!mapFree() || !inMap(e)) return;
+      e.preventDefault();
+      const [cx, cy] = units(e.clientX, e.clientY);
+      zoomBoard(e.deltaY > 0 ? 1.15 : 1 / 1.15, cx, cy);
+    }, { passive: false });
+    host.addEventListener('dblclick', (e) => { if (mapFree() && inMap(e)) { S.bview = null; applyBoardView(); } });
+    $('bzoom').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bz]');
+      if (!b) return;
+      if (b.dataset.bz === 'all') { S.bview = null; applyBoardView(); return; }
+      zoomBoard(b.dataset.bz === 'in' ? 0.6 : 1 / 0.6);
+    });
+  }
+
+  function boom(el, G, f) {
+    const h = G.hs.find((x) => x.f === f);
+    const svg = el.querySelector('svg');
+    if (!h || !svg || !motion()) return;
+    const rays = Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2;
+      return `<line x1="${(Math.cos(a) * 10).toFixed(1)}" y1="${(Math.sin(a) * 10).toFixed(1)}" x2="${(Math.cos(a) * 34).toFixed(1)}" y2="${(Math.sin(a) * 34).toFixed(1)}"/>`;
+    }).join('');
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('transform', `translate(${h.x.toFixed(1)} ${h.y.toFixed(1)})`);
+    g.innerHTML = `<g class="burst"><circle r="22"/>${rays}</g>`;
+    svg.appendChild(g);
+    setTimeout(() => g.remove(), 1100);
   }
 
   function placePieces(G = S.layout && S.layout.G) {
@@ -780,10 +909,28 @@
     }
   }
 
+  /* Gewähltes Land auf der Karte einfärben; im Ergebnis richtig grün, falsch rot */
+  function markLand() {
+    const svg = $('qSvg');
+    const q = S.quiz;
+    if (!svg || !q) return;
+    const want = {};
+    if (q.step === 'result') {
+      want[q.hurdle.iso] = 'l-right';
+      if (q.sel && PLAN_ISO[q.sel] && PLAN_ISO[q.sel] !== q.hurdle.iso) want[PLAN_ISO[q.sel]] = 'l-wrong';
+    } else if (q.sel && PLAN_ISO[q.sel]) want[PLAN_ISO[q.sel]] = 'l-chosen';
+    svg.querySelectorAll('.land path.l-chosen, .land path.l-right, .land path.l-wrong').forEach((el) => el.classList.remove('l-chosen', 'l-right', 'l-wrong'));
+    const land = svg.querySelector('.land');
+    Object.entries(want).forEach(([iso, cls]) => {
+      svg.querySelectorAll(`.land path[data-i="${iso}"]`).forEach((el) => { el.classList.add(cls); land.appendChild(el); }); // obenauf, damit der Rand ganz zu sehen ist
+    });
+  }
+
   /* Auswahl auf der Karte und im Zahlenfeld gleich halten, ohne neu zu zeichnen (Fokus bleibt). */
   function setMapSel(nr) {
     const q = S.quiz;
     q.sel = nr;
+    markLand();
     document.querySelectorAll('#qSvg .mk').forEach((m) => {
       const on = Number(m.dataset.nr) === nr;
       m.classList.toggle('chosen', on);
@@ -801,6 +948,14 @@
     if (t) t.focus();
   }
 
+  /* Explodierende Hürden: wer zuerst drüber ist, sprengt sie; Wartende an derselben Hürde ziehen frei weiter */
+  function blastText(h) {
+    const g = S.game;
+    if (!g || !g.options.explode || !(g.blown || []).includes(h.at)) return '.';
+    const free = g.round.hurdles.filter((x) => x.free && x.at === h.at).map((x) => player(x.player).name);
+    return ` und sprengt sie weg! Die Hürde ist für alle verschwunden.${free.length ? ` ${esc(free.join(' und '))} ${free.length > 1 ? 'ziehen' : 'zieht'} ohne Frage weiter.` : ''}`;
+  }
+
   function verdictHtml(q, solution) {
     const p = player(q.hurdle.player);
     const given = q.answer ? `Antwort: „${esc(q.answer)}“. ` : '';
@@ -811,7 +966,7 @@
         : '<button type="button" class="btn" id="qOverride">Tisch entscheidet: doch richtig?</button>';
     }
     const msg = q.correct
-      ? `<div class="qres ok" role="status"><b>${q.overruled ? 'Vom Tisch als richtig gezählt.' : 'Richtig!'}</b> ${esc(p.name)} springt über die Hürde.</div>`
+      ? `<div class="qres ok" role="status"><b>${q.overruled ? 'Vom Tisch als richtig gezählt.' : 'Richtig!'}</b> ${esc(p.name)} springt über die Hürde${blastText(q.hurdle)}</div>`
       : `<div class="qres no" role="status"><b>Leider falsch.</b> ${given}${solution} ${esc(p.name)} bleibt vor der Hürde stehen.</div>`;
     // „Weiter“ rechts, der Einspruch links: nicht dort, wo vorher „Weiß ich nicht“ / „Antworten“ war
     return `${msg}<div class="dialog-actions result"><span>${over}</span><button type="button" class="btn primary big" id="qDone">Weiter</button></div>`;
@@ -893,6 +1048,7 @@
       return { x: (MAP.w - w) / 2, y: (MAP.h - h) / 2, w, h };
     };
     if (!q.view) q.view = fit();
+    markLand();
     if (q.step === 'result' && !q.zoomed) {
       // auf das richtige Land zoomen
       const c = BY[q.hurdle.iso];
@@ -921,9 +1077,8 @@
       });
     };
     q.apply = apply;
-    // Zuschauer bei der Frage folgen dem Ausschnitt des antwortenden Spielers und zoomen nicht selbst
-    const follow = q.step === 'ask' && q.mine === false;
-    $('qMap').classList.toggle('follow', follow);
+    // Zuschauer folgen dem Ausschnitt des antwortenden Spielers, dürfen aber selbst zoomen (nur bei sich)
+    const follow = false;
     const clampView = (v) => {
       const full = fit();
       v.w = Math.min(full.w, Math.max(40, v.w));
@@ -1060,7 +1215,7 @@
     const d = S.draft;
     const players = draftPlayers(d);
     if (!players) { toast('Mindestens ein Mensch muss mitspielen.', true); return; }
-    newGameFrom(players, { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, scope: d.scope });
+    newGameFrom(players, { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, explode: d.explode, scope: d.scope });
   }
 
   function rematch() {
@@ -1376,7 +1531,7 @@
 
   /* ---------- Online-Spiel ---------- */
   const OL = window.GMOnline;
-  const ONLINE_V = 2; // bei inkompatiblen Änderungen hochzählen: alte Geräte melden dann „bitte neu laden“
+  const ONLINE_V = 3; // bei inkompatiblen Änderungen hochzählen: alte Geräte melden dann „bitte neu laden“
   const freshUi = (move = null) => ({ sel: null, results: false, move, quiz: null });
   const hurdleKey = (h) => (h ? `${h.at}-${h.player}-${h.iso}` : '');
 
@@ -1771,7 +1926,7 @@
     const d = S.draft;
     const players = draftPlayers(d);
     if (!players) { toast('Mindestens ein Mensch muss mitspielen.', true); return; }
-    const options = { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, scope: d.scope };
+    const options = { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, explode: d.explode, scope: d.scope };
     const game = L.newGame(DATA, { players, options }, Math.random);
     setConnecting(true, 'Raum wird eröffnet …');
     try {
@@ -1928,11 +2083,36 @@
 
   /* ---------- Ereignisse ---------- */
   function bind() {
-    $('countSeg').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-n]');
+    initBoardZoom();
+    const addPlayer = (cpu) => {
+      const d = S.draft;
+      if (d.count >= L.MAX_PLAYERS) return;
+      d.names[d.count] = '';
+      d.cpu[d.count] = cpu;
+      d.count++;
+      if (d.cards < d.count) d.cards = 5;
+      save();
+      renderSetup();
+      const inp = $(`name-${d.count - 1}`);
+      if (inp && !cpu) inp.focus();
+    };
+    $('addHuman').addEventListener('click', () => addPlayer(''));
+    $('addCpu').addEventListener('click', () => addPlayer('medium'));
+    $('names').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del]');
+      if (!b || b.disabled) return;
+      const d = S.draft, i = Number(b.dataset.del);
+      if (d.count <= L.MIN_PLAYERS) return;
+      d.names.splice(i, 1); d.names.push('');
+      d.cpu.splice(i, 1); d.cpu.push('');
+      d.count--;
+      save();
+      renderSetup();
+    });
+    $('blastSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-explode]');
       if (!b) return;
-      S.draft.count = Number(b.dataset.n);
-      if (S.draft.cards < S.draft.count) S.draft.cards = 5;
+      S.draft.explode = b.dataset.explode === '1';
       save();
       renderSetup();
     });
@@ -1952,9 +2132,6 @@
       const i = e.target.dataset.cpu;
       if (i == null) return;
       S.draft.cpu[Number(i)] = e.target.value;
-      const row = e.target.closest('.name');
-      row.classList.toggle('is-cpu', !!e.target.value);
-      row.querySelector('input').placeholder = defaultName(Number(i), e.target.value);
       save();
     });
     $('names').addEventListener('keydown', (e) => {
@@ -2068,7 +2245,7 @@
     S.rejoin = saved && saved.online && OL.validCode(String(saved.online.code)) ? saved.online.code : null;
     // Ergebnis einer Hürdenfrage wieder anzeigen (damit „doch richtig“ nach dem Neuladen noch geht)
     const q = saved && saved.quiz;
-    const last = S.game && S.game.round.hurdles.filter((x) => x.correct !== null).pop();
+    const last = S.game && S.game.round.hurdles.filter((x) => x.correct !== null && !x.free).pop();
     if (q && q.step === 'result' && q.hurdle && last && last.player === q.hurdle.player && last.iso === q.hurdle.iso && last.at === q.hurdle.at && Array.isArray(q.before)) {
       S.quiz = { ...q, correct: last.correct, overruled: !!last.overruled, confirm: false, view: null, zoomed: false };
     }
