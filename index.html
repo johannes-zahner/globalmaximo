@@ -62,23 +62,25 @@
         </fieldset>
         <fieldset class="field">
           <legend>Hürden</legend>
-          <div class="seg-row"><div class="seg wide" id="modeSeg" role="radiogroup" aria-label="Hürden"></div><span class="muted" id="modeNote"></span></div>
+          <div class="seg-row"><div class="hm-wrap" id="modeSeg"></div><span class="muted" id="modeNote"></span></div>
         </fieldset>
         <div class="setup-actions">
-          <button type="button" class="btn primary big" id="btnStart">Auf diesem Gerät spielen</button>
-          <button type="button" class="btn big" id="btnOnline">Online-Spiel eröffnen</button>
           <button type="button" class="btn big" id="btnResume" hidden>Weiterspielen</button>
+          <button type="button" class="btn big" id="btnRejoin" hidden>Zurück in Raum</button>
+          <button type="button" class="btn primary big" id="btnStart">Auf diesem Gerät spielen</button>
+          <button type="button" class="btn big" id="btnOnline">Online-Spiel starten</button>
+          <button type="button" class="btn big" id="btnJoinOpen" aria-expanded="false" aria-controls="joinForm">Online-Spiel beitreten</button>
           <span class="muted" id="poolInfo"></span>
         </div>
-        <form class="join" id="joinForm" autocomplete="off">
-          <div class="join-t"><b>Online mitspielen?</b> Code vom Gastgeber eingeben <span class="muted" id="joinEx">(z. B. K7MX)</span>:</div>
+        <form class="join" id="joinForm" autocomplete="off" hidden>
+          <div class="join-t"><b>Raum-Code</b> vom Gastgeber eingeben:</div>
           <div class="join-row">
             <label class="sr-only" for="joinCode">Raum-Code</label>
-            <input id="joinCode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Code" aria-describedby="joinEx">
+            <input id="joinCode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="K7MX" aria-label="Raum-Code">
             <button type="submit" class="btn primary" id="btnJoin">Mitspielen</button>
-            <button type="button" class="btn" id="btnRejoin" hidden>Zurück in Raum</button>
+            <button type="button" class="btn" id="btnJoinCancel">Abbrechen</button>
           </div>
-          <p class="muted fine" id="joinNote" role="status"></p>
+          <p class="muted fine" id="joinNote" role="status" hidden></p>
         </form>
       </div>
       <div class="fan" id="fan" aria-hidden="true"></div>

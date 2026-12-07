@@ -214,13 +214,17 @@
     }).join('');
     $('catCount').textContent = `${d.categories.length} von ${ALL_CATS.length} gewählt`;
     $('catAll').textContent = d.categories.length === ALL_CATS.length ? 'Alle abwählen' : 'Alle wählen';
-    // Hürden-Modus: Normal · Einfach · Explodieren (Explodieren spielt automatisch mit einfachen Hürden)
-    const hm = d.explode ? 'boom' : d.easy ? 'easy' : 'normal';
-    $('modeSeg').innerHTML = [['normal', 'Normal'], ['easy', 'Einfach'], ['boom', 'Explodieren']].map(([v, t]) =>
-      `<button type="button" role="radio" aria-checked="${v === hm}" class="${v === hm ? 'on' : ''}" data-hm="${v}">${t}</button>`).join('');
-    $('modeNote').innerHTML = hm === 'boom'
-      ? `Alle Hürden: ${icon('map', 'inl')}Land auf der Karte finden. Wer als Erster drüber kommt, sprengt sie weg – Wartende an derselben Hürde ziehen frei weiter.`
-      : hm === 'easy'
+    // Hürden-Regler: Normal (0) · Einfach (1) · Explodieren (2); Explodieren nutzt die einfachen Hürden
+    const hmI = d.explode ? 2 : d.easy ? 1 : 0;
+    const hmLbl = ['Normal', 'Einfach', 'Explodieren'];
+    $('modeSeg').innerHTML = `<div class="slider hm" data-v="${hmI}">
+      <div class="slider-track" aria-hidden="true"><span></span><span></span><span></span></div>
+      <input id="hmRange" type="range" min="0" max="2" step="1" value="${hmI}" aria-label="Hürden-Modus" aria-valuetext="${hmLbl[hmI]}">
+      <div class="slider-lbl" aria-hidden="true">${hmLbl.map((t, i) => `<span class="${i === hmI ? 'on' : ''}">${t}</span>`).join('')}</div>
+    </div>`;
+    $('modeNote').innerHTML = hmI === 2
+      ? `Alle Hürden: ${icon('map', 'inl')}Land finden. Wer als Erster drüber kommt, sprengt sie weg – Wartende an derselben Hürde ziehen frei weiter.`
+      : hmI === 1
         ? `Alle Hürden: ${icon('map', 'inl')}Land auf der Karte finden.`
         : `Abwechselnd ${icon('map', 'inl')}Land finden und ${icon('capital', 'inl')}Hauptstadt.`;
     const nMain = DATA.countries.filter((c) => L.inScope(c, { scope: 'main' })).length;
@@ -2014,8 +2018,8 @@
 
   function setConnecting(on, text) {
     S.connecting = on;
-    ['btnOnline', 'btnJoin', 'btnRejoin', 'btnStart', 'btnResume'].forEach((id) => { if ($(id)) $(id).disabled = on; });
-    $('joinNote').textContent = on ? text : '';
+    ['btnOnline', 'btnJoin', 'btnRejoin', 'btnJoinOpen', 'btnStart', 'btnResume'].forEach((id) => { if ($(id)) $(id).disabled = on; });
+    const jn = $('joinNote'); jn.textContent = on ? text : ''; jn.hidden = !on;
   }
 
   /* Raum-Fenster: Code zum Weitergeben und Figuren-Auswahl */
@@ -2154,17 +2158,25 @@
       save();
       renderSetup();
     });
-    $('modeSeg').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-hm]');
-      if (!b) return;
-      const v = b.dataset.hm;
-      S.draft.explode = v === 'boom';
-      S.draft.easy = v === 'easy' || v === 'boom';
+    $('modeSeg').addEventListener('input', (e) => {
+      if (e.target.id !== 'hmRange') return;
+      const v = Number(e.target.value);
+      S.draft.explode = v === 2;
+      S.draft.easy = v >= 1;
       save();
       renderSetup();
+      $('hmRange').focus(); // Fokus bleibt auf dem Regler
     });
     $('btnStart').addEventListener('click', startGame);
     $('btnOnline').addEventListener('click', createOnline);
+    $('btnJoinOpen').addEventListener('click', () => {
+      const f = $('joinForm');
+      const open = f.hidden;
+      f.hidden = !open;
+      $('btnJoinOpen').setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) { $('joinCode').focus(); $('joinCode').select(); }
+    });
+    $('btnJoinCancel').addEventListener('click', () => { $('joinForm').hidden = true; $('btnJoinOpen').setAttribute('aria-expanded', 'false'); $('btnJoinOpen').focus(); });
     $('joinForm').addEventListener('submit', (e) => { e.preventDefault(); $('joinCode').blur(); joinOnline($('joinCode').value, false); });
     $('joinCode').addEventListener('input', (e) => { const v = OL.normCode(e.target.value); if (v !== e.target.value) e.target.value = v; });
     $('btnRejoin').addEventListener('click', () => { if (S.rejoin) joinOnline(S.rejoin, true); });
