@@ -2,6 +2,8 @@
 {
   'use strict';
   const L = window.GlobalmaximoLogic;
+  const I = window.GMI18n;
+  const t = I.t;
   const DATA = window.GLOBALMAXIMO_DATA;
   const MAP = window.GLOBALMAXIMO_MAP;
   const BY = L.indexCountries(DATA);
@@ -10,17 +12,19 @@
   const STEP_MS = 300;     // Figur: Zeit pro Feld
   // Farbe + Symbol, damit Spieler auch ohne Farbsehen unterscheidbar sind
   const COLORS = [
-    { name: 'Rot', hex: '#d7263d', text: '#fff', sym: '●' },
-    { name: 'Blau', hex: '#1f63c6', text: '#fff', sym: '▲' },
-    { name: 'Grün', hex: '#16884a', text: '#fff', sym: '■' },
-    { name: 'Gelb', hex: '#f2b300', text: '#10213f', sym: '◆' },
-    { name: 'Lila', hex: '#7d3fb8', text: '#fff', sym: '★' }
+    { hex: '#d7263d', text: '#fff', sym: '●' },
+    { hex: '#1f63c6', text: '#fff', sym: '▲' },
+    { hex: '#16884a', text: '#fff', sym: '■' },
+    { hex: '#f2b300', text: '#10213f', sym: '◆' },
+    { hex: '#7d3fb8', text: '#fff', sym: '★' }
   ];
+  // Farbnamen in der gewählten Sprache
+  COLORS.forEach((c, i) => { Object.defineProperty(c, 'name', { get: () => t(`color.${i}`) }); });
   const REGION = {
     Europa: '#a3d67f', Afrika: '#f7b45c', Asien: '#f6d44c', Nordamerika: '#f2a9c2', Mittelamerika: '#f2a9c2',
     Karibik: '#9ed9e6', 'Südamerika': '#f09a84', Ozeanien: '#c2b2f0'
   };
-  const HURDLE = { map: 'Land finden', capital: 'Hauptstadt' };
+  const HURDLE = { get map() { return t('hurdle.map'); }, get capital() { return t('hurdle.capital'); } };
   const REF_ISO = 'DE'; // Vergleichsmarke auf dem Wertbalken
   const FAN = ['JP', 'BR', 'DE', 'KE', 'AU'];
   const PLANNED = DATA.countries.filter((c) => c.plan != null).sort((a, b) => a.plan - b.plan);
@@ -29,9 +33,12 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ALL_CATS = DATA.categories.map((c) => c.id);
-  const CPU_LABEL = { easy: 'leicht', medium: 'mittel', hard: 'schwer' };
+  const CPU_LABEL = { get easy() { return t('cpu.easy'); }, get medium() { return t('cpu.medium'); }, get hard() { return t('cpu.hard'); } };
   const ROBOT = '<svg class="ic robot" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3" fill="currentColor"/><circle cx="9" cy="13" r="1.8" fill="#fff"/><circle cx="15" cy="13" r="1.8" fill="#fff"/><path d="M12 3v4M12 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="3" r="1.6" fill="currentColor"/><path d="M2 12v3M22 12v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  const defaultName = (i, cpu) => (cpu ? `CPU ${COLORS[i].name}` : COLORS[i].name);
+  const defaultName = (i, cpu) => (cpu ? t('cpu.name', { color: COLORS[i].name }) : COLORS[i].name);
+  /* Länder, Hauptstädte, Kategorien in der gewählten Sprache (die Daten selbst bleiben deutsch) */
+  const cName = (iso) => I.country(BY[iso]);
+  const catName = (c) => I.catName(c);
   /* Spieler fürs neue Spiel aus dem Startbildschirm (mit Computer-Gegnern); null, wenn kein Mensch mitspielt */
   function draftPlayers(d) {
     const players = COLORS.slice(0, d.count).map((c, i) => {
@@ -116,16 +123,19 @@
   const cat = () => L.category(DATA, S.game ? S.game.round.categoryId : ALL_CATS[0]);
   /* Werte lesbar: große Zahlen in Mio./Mrd., kleine mit Nachkommastellen (höchstens so viele wie in der Excel-Datei) */
   const NF = {};
-  const nf = (d) => NF[d] || (NF[d] = new Intl.NumberFormat('de-DE', { maximumFractionDigits: d }));
+  const nf = (d) => NF[I.locale + d] || (NF[I.locale + d] = new Intl.NumberFormat(I.locale, { maximumFractionDigits: d }));
   function numParts(v, c) {
-    if (v >= 1e9) return [nf(2).format(v / 1e9), 'Mrd.'];
-    if (v >= 1e6) return [nf(v >= 1e8 ? 0 : v >= 1e7 ? 1 : 2).format(v / 1e6), 'Mio.'];
+    if (v >= 1e9) return [nf(2).format(v / 1e9), t('num.mrd')];
+    if (v >= 1e6) return [nf(v >= 1e8 ? 0 : v >= 1e7 ? 1 : 2).format(v / 1e6), t('num.mio')];
     return [nf(Math.min(c.decimals || 0, v < 10 ? 2 : v < 100 ? 1 : 0)).format(v), ''];
   }
-  const valueHtml = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n}<small>${big ? big + ' ' : ''}${esc(c.unit)}</small>`; };
-  const valueText = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n} ${big ? big + ' ' : ''}${c.unit}`; };
+  const valueHtml = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n}<small>${big ? big + ' ' : ''}${esc(I.catUnit(c))}</small>`; };
+  const valueText = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n} ${big ? big + ' ' : ''}${I.catUnit(c)}`; };
   const player = (id) => S.game.players[id];
-  const symName = (p) => `<span class="sym" aria-hidden="true">${pal(p.color).sym}</span>${esc(p.name)}`;
+  /* Anzeigename: vorgegebene Farbnamen („Rot“, „CPU Rot“) folgen der Sprache, selbst getippte Namen nicht */
+  const nameOf = (p) => I.displayName(p.name, p.color);
+  const pName = (id) => nameOf(player(id));
+  const symName = (p) => `<span class="sym" aria-hidden="true">${pal(p.color).sym}</span>${esc(nameOf(p))}`;
   const locked = () => S.busy || performance.now() < Math.max(S.lockUntil, S.sharedUntil) || !!(S.online && S.online.acting);
   /* Online spielt jedes Gerät seine eigenen Figuren; eine Figur ohne Gerät darf jeder spielen. */
   const seatOf = (id) => (S.online && S.online.doc ? S.online.doc.seats[id] : null);
@@ -134,10 +144,10 @@
   const canAct = (id) => (isCpu(id) ? S.cpuActing : !S.online || id == null || seatOf(id) == null || seatOf(id) === S.online.me);
   /* Figur gehört einem anderen Gerät, das gerade nicht verbunden ist: dann darf man sie übernehmen. */
   const seatGone = (id) => !!S.online && !isCpu(id) && !!seatOf(id) && seatOf(id) !== S.online.me && !(S.online.present || {})[seatOf(id)];
-  const takeBtn = (id) => `<button type="button" class="btn" data-take="${id}">Für ${esc(player(id).name)} weiterspielen</button>`;
+  const takeBtn = (id) => `<button type="button" class="btn" data-take="${id}">${esc(t('take', { name: pName(id) }))}</button>`;
   const lock = () => { S.lockUntil = performance.now() + TAP_LOCK_MS; };
   const shownPos = (id) => (S.shown ? S.shown[id] : player(id).pos);
-  const names = (ids) => { const n = ids.map((id) => player(id).name); return n.length > 1 ? `${n.slice(0, -1).join(', ')} und ${n[n.length - 1]}` : n[0]; };
+  const names = (ids) => I.list(ids.map((id) => pName(id)));
   function say(text) { const el = $('say'); el.textContent = ''; setTimeout(() => { el.textContent = text; }, 30); }
 
   /* Logarithmische Skala über alle Länder der Kategorie: kleine und große Werte bleiben sichtbar. */
@@ -190,56 +200,50 @@
     const d = S.draft;
     $('cardSeg').innerHTML = L.CARD_MODES.map((n) =>
       `<button type="button" role="radio" aria-checked="${n === d.cards}" class="${n === d.cards ? 'on' : ''}" data-cards="${n}" ${n < d.count ? 'disabled' : ''}>${n}</button>`).join('');
-    $('cardNote').textContent = d.count > 4 ? 'Bei 5 Spielern immer 5 Karten.' : d.cards === 4 ? 'Ränge 1 bis 4, kürzere Runden.' : 'Ränge 1 bis 5.';
-    const sig = d.cpu.slice(0, d.count).map((c) => c || 'h').join(',');
+    $('cardNote').textContent = d.count > 4 ? t('cards.five') : d.cards === 4 ? t('cards.4') : t('cards.5');
+    const sig = d.cpu.slice(0, d.count).map((c) => c || 'h').join(',') + I.lang;
     if ($('names').dataset.sig !== sig) {
       $('names').dataset.sig = sig;
       const humans = d.cpu.slice(0, d.count).filter((c) => !c).length;
       $('names').innerHTML = COLORS.slice(0, d.count).map((c, i) => {
         const cpu = d.cpu[i];
         const canDel = d.count > L.MIN_PLAYERS && (cpu || humans > 1);
-        return `<div class="name${cpu ? ' is-cpu' : ''}"><span class="tok" style="${pvars(i)}" aria-hidden="true">${cpu ? ROBOT : c.sym}</span><input id="name-${i}" data-i="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i < d.count - 1 ? 'next' : 'done'}" placeholder="${esc(defaultName(i, cpu))}" value="${esc(d.names[i] || '')}" aria-label="Name ${cpu ? 'Computer' : 'Spieler'} ${i + 1} (${esc(c.name)})">${cpu
-          ? `<select data-cpu="${i}" aria-label="Stärke Computer ${esc(c.name)}">${L.CPU_LEVELS.map((lv) => `<option value="${lv}"${cpu === lv ? ' selected' : ''}>${CPU_LABEL[lv]}</option>`).join('')}</select>`
-          : '<span class="who">Mensch</span>'}<button type="button" class="del" data-del="${i}" ${canDel ? '' : 'disabled'} aria-label="${esc(d.names[i] || defaultName(i, cpu))} entfernen">×</button></div>`;
+        return `<div class="name${cpu ? ' is-cpu' : ''}"><span class="tok" style="${pvars(i)}" aria-hidden="true">${cpu ? ROBOT : c.sym}</span><input id="name-${i}" data-i="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i < d.count - 1 ? 'next' : 'done'}" placeholder="${esc(defaultName(i, cpu))}" value="${esc(d.names[i] || '')}" aria-label="${esc(t(cpu ? 'setup.nameCpu' : 'setup.nameHuman', { n: i + 1, color: c.name }))}">${cpu
+          ? `<select data-cpu="${i}" aria-label="${esc(t('setup.cpuLevel', { color: c.name }))}">${L.CPU_LEVELS.map((lv) => `<option value="${lv}"${cpu === lv ? ' selected' : ''}>${CPU_LABEL[lv]}</option>`).join('')}</select>`
+          : `<span class="who">${t('setup.human')}</span>`}<button type="button" class="del" data-del="${i}" ${canDel ? '' : 'disabled'} aria-label="${esc(t('setup.remove', { name: d.names[i] || defaultName(i, cpu) }))}">×</button></div>`;
       }).join('');
     }
     const full = d.count >= L.MAX_PLAYERS;
     $('addHuman').disabled = full;
     $('addCpu').disabled = full;
     const nCpu = d.cpu.slice(0, d.count).filter(Boolean).length;
-    $('countNote').textContent = `${d.count} Spieler${nCpu ? `, davon ${nCpu} Computer` : ''}${full ? ' · voll' : ''}`;
+    $('countNote').textContent = t('setup.count', { n: d.count, c: nCpu, full });
     $('catPick').innerHTML = DATA.categories.map((c) => {
       const on = d.categories.includes(c.id);
-      return `<button type="button" class="catchip${on ? ' on' : ''}" data-cat="${c.id}" aria-pressed="${on}" style="--cc:${catColor(c.id)}"><span class="cicon">${catIcon(c.id)}</span><span class="cname2">${esc(c.name)}${c.level === 'schwer' ? '<small class="hard">knifflig</small>' : ''}</span></button>`;
+      return `<button type="button" class="catchip${on ? ' on' : ''}" data-cat="${c.id}" aria-pressed="${on}" style="--cc:${catColor(c.id)}"><span class="cicon">${catIcon(c.id)}</span><span class="cname2">${esc(catName(c))}${c.level === 'schwer' ? `<small class="hard">${t('cat.hard')}</small>` : ''}</span></button>`;
     }).join('');
-    $('catCount').textContent = `${d.categories.length} von ${ALL_CATS.length} gewählt`;
-    $('catAll').textContent = d.categories.length === ALL_CATS.length ? 'Alle abwählen' : 'Alle wählen';
+    $('catCount').textContent = t('cats.count', { n: d.categories.length, all: ALL_CATS.length });
+    $('catAll').textContent = d.categories.length === ALL_CATS.length ? t('cats.none') : t('cats.all');
     // Hürden-Regler: Normal (0) · Einfach (1) · Explodieren (2); Explodieren nutzt die einfachen Hürden
     const hmI = d.explode ? 2 : d.easy ? 1 : 0;
-    const hmLbl = ['Normal', 'Einfach', 'Explodieren'];
+    const hmLbl = [t('hm.0'), t('hm.1'), t('hm.2')];
     $('modeSeg').innerHTML = `<div class="slider hm" data-v="${hmI}">
       <div class="slider-track" aria-hidden="true"><span></span><span></span><span></span></div>
-      <input id="hmRange" type="range" min="0" max="2" step="1" value="${hmI}" aria-label="Hürden-Modus" aria-valuetext="${hmLbl[hmI]}">
+      <input id="hmRange" type="range" min="0" max="2" step="1" value="${hmI}" aria-label="${t('hm.aria')}" aria-valuetext="${hmLbl[hmI]}">
       <div class="slider-lbl" aria-hidden="true">${hmLbl.map((t, i) => `<span class="${i === hmI ? 'on' : ''}">${t}</span>`).join('')}</div>
     </div>`;
-    $('modeNote').innerHTML = hmI === 2
-      ? `Alle Hürden: ${icon('map', 'inl')}Land finden. Wer als Erster drüber kommt, sprengt sie weg – Wartende an derselben Hürde ziehen frei weiter.`
-      : hmI === 1
-        ? `Alle Hürden: ${icon('map', 'inl')}Land auf der Karte finden.`
-        : `Abwechselnd ${icon('map', 'inl')}Land finden und ${icon('capital', 'inl')}Hauptstadt.`;
+    $('modeNote').innerHTML = t(`hm.note${hmI}`, { map: icon('map', 'inl'), capital: icon('capital', 'inl') });
     const nMain = DATA.countries.filter((c) => L.inScope(c, { scope: 'main' })).length;
-    $('scopeSeg').innerHTML = [['main', `${nMain} Länder`], ['all', `Alle ${DATA.countries.length}`]].map(([v, t]) =>
-      `<button type="button" role="radio" aria-checked="${v === d.scope}" class="${v === d.scope ? 'on' : ''}" data-scope="${v}">${t}</button>`).join('');
-    $('scopeNote').textContent = d.scope === 'main'
-      ? 'Die bekannteren Länder: ab 3 Mio. Einwohner, in Europa oder viel besucht.'
-      : 'Auch kleine Inselstaaten und Kleinstaaten.';
-    $('poolInfo').textContent = `${d.scope === 'main' ? nMain : DATA.countries.length} Länder`;
+    $('scopeSeg').innerHTML = [['main', t('scope.main', { n: nMain })], ['all', t('scope.all', { n: DATA.countries.length })]].map(([v, txt]) =>
+      `<button type="button" role="radio" aria-checked="${v === d.scope}" class="${v === d.scope ? 'on' : ''}" data-scope="${v}">${txt}</button>`).join('');
+    $('scopeNote').textContent = d.scope === 'main' ? t('scope.mainNote') : t('scope.allNote');
+    $('poolInfo').textContent = t('pool', { n: d.scope === 'main' ? nMain : DATA.countries.length });
     const rj = $('btnRejoin');
     rj.hidden = !S.rejoin || !!S.online;
-    if (S.rejoin) rj.textContent = `Zurück in Raum ${S.rejoin}`;
+    if (S.rejoin) rj.textContent = t('rejoin', { code: S.rejoin });
     const resume = $('btnResume');
     resume.hidden = !S.game;
-    if (S.game) resume.textContent = `Weiterspielen (Runde ${S.game.round.number})`;
+    if (S.game) resume.textContent = t('resume', { n: S.game.round.number });
     if (!$('fan').childElementCount) {
       $('fan').innerHTML = FAN.map((iso, i) => {
         const tok = i === 1 ? `<span class="tok" style="${pvars(0)}">2</span>` : i === 3 ? `<span class="tok" style="${pvars(2)}">4</span>` : '<span class="empty"></span>';
@@ -252,8 +256,8 @@
     const c = BY[iso];
     const rc = REGION[c.region] || '#ddd';
     return `<span class="inner">
-      <span class="face front" style="--rc:${rc}"><span class="band">${esc(c.region)}</span>${flagHtml(iso)}<span class="cname" lang="de">${esc(c.name)}</span></span>
-      <span class="face back" style="--rc:${rc}"><span class="rk"></span><span class="bname">${flagHtml(iso, 'sm')}<span lang="de">${esc(c.name)}</span></span><span class="val"></span><span class="bar"><i></i><b class="ref"></b></span></span>
+      <span class="face front" style="--rc:${rc}"><span class="band">${esc(I.region(c.region))}</span>${flagHtml(iso)}<span class="cname" lang="${I.htmlLang}">${esc(I.country(c))}</span></span>
+      <span class="face back" style="--rc:${rc}"><span class="rk"></span><span class="bname">${flagHtml(iso, 'sm')}<span lang="${I.htmlLang}">${esc(I.country(c))}</span></span><span class="val"></span><span class="bar"><i></i><b class="ref"></b></span></span>
     </span>`;
   }
 
@@ -262,19 +266,20 @@
 
   function renderHeader() {
     const c = cat();
-    $('cat').innerHTML = `${catIcon(c.id, 'hic')}<b>${esc(c.name)}</b><span class="r1">Rang 1 = ${esc(c.rankOne)}</span>`;
+    $('cat').innerHTML = `${catIcon(c.id, 'hic')}<b>${esc(catName(c))}</b><span class="r1">${esc(t('rank1', { x: I.catRankOne(c) }))}</span>`;
   }
 
   function renderGame(opt = {}) {
     const on = cardsOn();
     renderHeader();
-    $('roundLabel').textContent = `Runde ${S.game.round.number}`;
+    $('roundLabel').textContent = t('top.round', { n: S.game.round.number });
+    $('btnNew').textContent = S.online ? t('top.leave') : t('top.new');
     $('btnNew').disabled = S.busy;
     $('btnRules').disabled = S.busy;
     const view = $('btnView');
     view.style.visibility = on || S.peek ? '' : 'hidden'; // Platz bleibt, damit die Kopfzeile nicht umbricht
     view.disabled = S.busy;
-    view.textContent = S.peek ? 'Karten zeigen' : 'Weltkarte';
+    view.textContent = S.peek ? t('top.cards') : t('top.map');
     view.setAttribute('aria-pressed', S.peek ? 'true' : 'false');
     $('board').classList.toggle('cards-on', on);
     $('table').classList.toggle('guess', S.game.round.phase === 'guessing' && !S.busy);
@@ -300,9 +305,9 @@
       const isCur = p.id === cur || atHurdle;
       const win = g.winners && g.winners.includes(p.id) && !S.shown;
       return `<li class="pl${isCur ? ' cur' : ''}${win ? ' win' : ''}" style="${pvars(p.color)}"${isCur ? ' aria-current="step"' : ''}>
-        <span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="pn">${esc(p.name)}</span>
-        ${isMine(p.id) ? '<span class="tag you" title="Diese Figur spielst du">du</span>' : ''}${p.cpu ? `<span class="tag cpu" title="Computer, ${CPU_LABEL[p.cpu]}" aria-label="Computer, ${CPU_LABEL[p.cpu]}">${ROBOT}<span class="lv">${CPU_LABEL[p.cpu]}</span></span>` : ''}${isCur ? `<span class="now">${p.id === cur ? 'ist dran' : 'an der Hürde'}</span>` : ''}${p.id === r.startPlayer && r.phase === 'guessing' ? '<span class="tag" title="Beginnt diese Runde">Start</span>' : ''}
-        <span class="ps">${pos >= L.BOARD_FIELDS ? 'Ziel' : `<small>Feld</small>${pos}`}</span>${!hide && gain[p.id] && S.shown ? `<span class="gain">+${gain[p.id]}</span>` : ''}</li>`;
+        <span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="pn">${esc(nameOf(p))}</span>
+        ${isMine(p.id) ? `<span class="tag you" title="${t('tag.youTitle')}">${t('tag.you')}</span>` : ''}${p.cpu ? `<span class="tag cpu" title="${t('tag.cpu', { lv: CPU_LABEL[p.cpu] })}" aria-label="${t('tag.cpu', { lv: CPU_LABEL[p.cpu] })}">${ROBOT}<span class="lv">${CPU_LABEL[p.cpu]}</span></span>` : ''}${isCur ? `<span class="now">${p.id === cur ? t('now.turn') : t('now.hurdle')}</span>` : ''}${p.id === r.startPlayer && r.phase === 'guessing' ? `<span class="tag" title="${t('tag.startTitle')}">${t('tag.start')}</span>` : ''}
+        <span class="ps">${pos >= L.BOARD_FIELDS ? t('pl.goal') : `<small>${t('pl.field')}</small>${pos}`}</span>${!hide && gain[p.id] && S.shown ? `<span class="gain">+${gain[p.id]}</span>` : ''}</li>`;
     }).join('');
   }
 
@@ -355,22 +360,22 @@
     const ref = BY[REF_ISO] && BY[REF_ISO].values[r.categoryId];
     const refEl = el.querySelector('.bar .ref');
     refEl.hidden = !ref;
-    if (ref) { refEl.style.left = `${scale(ref) * 100}%`; refEl.title = `Deutschland: ${valueText(ref)}`; }
+    if (ref) { refEl.style.left = `${scale(ref) * 100}%`; refEl.title = `${cName(REF_ISO)}: ${valueText(ref)}`; }
     let slot = '<span class="empty"></span>';
     let verdict = '';
-    let label = c.name;
+    let label = I.country(c);
     if (guess) {
       const p = player(guess.player);
       const res = revealed && r.results.find((x) => x.iso === iso);
       if (res && flipped && !opt.hideResults) verdict = `<span class="verdict p${res.points}">${res.points ? '+' + res.points : '0'}</span>`;
       slot = `<span class="tok" style="${pvars(p.color)}">${guess.rank}</span><span class="who">${symName(p)}</span>`;
-      label += `, ${p.name} tippt Rang ${guess.rank}`;
+      label += `, ${t('card.guess', { name: nameOf(p), rank: guess.rank })}`;
     } else if (pending) {
       slot = '<span class="tok ghost">?</span>';
     } else if (revealed) {
       slot = '';
     }
-    if (revealed) label += `, tatsächlich Rang ${r.ranks[iso]}, ${valueText(v)}`;
+    if (revealed) label += `, ${t('card.actual', { rank: r.ranks[iso], value: valueText(v) })}`;
     const slotEl = el.querySelector('.slot');
     if (slotEl.dataset.k !== slot) { slotEl.innerHTML = slot + '<span class="vdw"></span>'; slotEl.dataset.k = slot; }
     const vdw = slotEl.querySelector('.vdw');
@@ -430,12 +435,12 @@
     const g = S.game;
     const el = $('bsvg');
     const open = L.openHurdle(g);
-    const key = `${G.W}x${G.H}${g.options.easy ? 'e' : ''}`;
+    const key = `${G.W}x${G.H}${g.options.easy ? 'e' : ''}${I.lang}`;
     if (el.dataset.k !== key) {
       el.dataset.k = key;
       const fields = G.slots.map(([x, y], i) => {
         const cls = i === 0 ? ' start' : i === L.BOARD_FIELDS ? ' goal' : '';
-        const label = i === 0 ? 'Start' : i === L.BOARD_FIELDS ? 'Ziel' : i;
+        const label = i === 0 ? t('board.start') : i === L.BOARD_FIELDS ? t('board.goal') : i;
         return `<g class="field${cls}" data-f="${i}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${G.r.toFixed(1)}"/><path class="gl" d="M${-G.r * 0.92} 0h${G.r * 1.84}M0 ${-G.r * 0.92}v${G.r * 1.84}" /><ellipse class="gl" rx="${(G.r * 0.45).toFixed(1)}" ry="${(G.r * 0.92).toFixed(1)}"/><text dy=".36em" class="${i === 0 || i === L.BOARD_FIELDS ? 'word' : ''}">${label}</text></g>`;
       }).join('');
       const bars = G.hs.map((h0) => {
@@ -443,9 +448,9 @@
         const L1 = G.r * 1.05;
         const ix = h.x + h.nx * (G.r + 19), iy = h.y + h.ny * (G.r + 19);
         return `<g class="hurdle ${h.type}" data-h="${h.f}"><line x1="${(h.x - h.nx * L1).toFixed(1)}" y1="${(h.y - h.ny * L1).toFixed(1)}" x2="${(h.x + h.nx * L1).toFixed(1)}" y2="${(h.y + h.ny * L1).toFixed(1)}"/>
-          <g class="badge" transform="translate(${ix.toFixed(1)} ${iy.toFixed(1)})"><circle r="17"/><g transform="translate(-10.8 -10.8) scale(.9)">${ICON[h.type]}</g></g><title>Hürde zwischen Feld ${h.f} und ${h.f + 1}: ${HURDLE[h.type]}</title></g>`;
+          <g class="badge" transform="translate(${ix.toFixed(1)} ${iy.toFixed(1)})"><circle r="17"/><g transform="translate(-10.8 -10.8) scale(.9)">${ICON[h.type]}</g></g><title>${esc(t('board.hurdle', { a: h.f, b: h.f + 1, type: HURDLE[h.type] }))}</title></g>`;
       }).join('');
-      el.innerHTML = `<svg viewBox="0 0 ${G.W} ${G.H}" role="img" aria-label="Spielplan mit ${L.BOARD_FIELDS} Feldern und ${G.hs.length} Hürden, in der Mitte die Weltkarte">
+      el.innerHTML = `<svg viewBox="0 0 ${G.W} ${G.H}" role="img" aria-label="${esc(t('board.aria', { n: L.BOARD_FIELDS, h: G.hs.length }))}">
         <rect class="lane" x="${G.m}" y="${G.m}" width="${G.W - 2 * G.m}" height="${G.H - 2 * G.m}" rx="${G.rc.toFixed(1)}" stroke-width="${(G.r * 2.5).toFixed(1)}"/>
         <svg class="mapbox" x="${G.map.x.toFixed(1)}" y="${G.map.y.toFixed(1)}" width="${G.map.w.toFixed(1)}" height="${G.map.h.toFixed(1)}" viewBox="0 0 ${MAP.w} ${MAP.h}"><g class="land">${LAND}</g></svg>
         ${fields}${bars}</svg>`;
@@ -649,9 +654,9 @@
     rot.querySelectorAll('.wic').forEach((w) => w.setAttribute('transform', `rotate(${(k * step - Number(w.dataset.a)).toFixed(2)})`));
     if (rot.style.transition === 'none') { void rot.getBoundingClientRect(); rot.style.transition = ''; }
     el.querySelector('.hubic').innerHTML = `<g transform="scale(1.05) translate(-12 -12)"><g fill="currentColor">${CAT_ICON[c.id] || ''}</g></g>`;
-    el.querySelector('.wlabel b').textContent = c.name;
+    el.querySelector('.wlabel b').textContent = catName(c);
     el.querySelector('.wlabel span').textContent = '';
-    el.setAttribute('aria-label', `Kategorien-Rad. Diese Runde: ${c.name}.`);
+    el.setAttribute('aria-label', t('wheel.aria', { cat: catName(c) }));
   }
 
   /* Karten im Innenfeld: nebeneinander, wenn sie groß genug werden, sonst als Zeilen untereinander.
@@ -743,9 +748,9 @@
   function announceBoard() {
     const g = S.game;
     const h = L.openHurdle(g);
-    if (g.winners) say(`${names(g.winners)} ${g.winners.length > 1 ? 'gewinnen' : 'gewinnt'}!`);
-    else if (h) say(`${player(h.player).name} steht vor einer Hürde: ${HURDLE[h.type]}.`);
-    else say('Alle Figuren gezogen.');
+    if (g.winners) say(t(g.winners.length > 1 ? 'say.wins' : 'say.win', { names: names(g.winners) }));
+    else if (h) say(t('say.hurdle', { name: pName(h.player), type: HURDLE[h.type] }));
+    else say(t('say.allMoved'));
   }
 
   /* ---------- Aktionsleiste ---------- */
@@ -768,8 +773,8 @@
     tray.dataset.phase = S.busy ? 'busy' : r.phase;
     if (S.busy) {
       tray.innerHTML = S.anim
-        ? `<div class="turn"${S.moving != null ? ` style="${pvars(player(S.moving).color)}"` : ''}>${S.moving != null ? `<span class="tok" aria-hidden="true">${pal(player(S.moving).color).sym}</span>` : ''}<div><div class="who-t">${S.moving != null ? `${esc(player(S.moving).name)} zieht …` : 'Figuren ziehen …'}</div><div class="hint">In der Reihenfolge dieser Runde.</div></div></div>`
-        : '<div class="turn"><div><div class="who-t">Karten werden umgedreht …</div><div class="hint">Vom niedrigsten zum höchsten Wert.</div></div></div>';
+        ? `<div class="turn"${S.moving != null ? ` style="${pvars(player(S.moving).color)}"` : ''}>${S.moving != null ? `<span class="tok" aria-hidden="true">${pal(player(S.moving).color).sym}</span>` : ''}<div><div class="who-t">${S.moving != null ? esc(t('tray.moving', { name: pName(S.moving) })) : t('tray.movingAll')}</div><div class="hint">${t('tray.movingHint')}</div></div></div>`
+        : `<div class="turn"><div><div class="who-t">${t('tray.flipping')}</div><div class="hint">${t('tray.flippingHint')}</div></div></div>`;
       return;
     }
     if (r.phase === 'revealed') {
@@ -777,23 +782,23 @@
       const ref = BY[REF_ISO] && BY[REF_ISO].values[r.categoryId];
       const rows = r.results.map((x) => {
         const p = player(x.player);
-        const word = x.points === 2 ? 'Volltreffer' : x.points === 1 ? 'Knapp' : 'Daneben';
+        const word = t(`res.${x.points}`);
         // kurz halten: Land und Wert stehen schon auf den Karten
-        return `<div class="rc" style="${pvars(p.color)}" aria-label="${esc(p.name)}: ${esc(BY[x.iso].name)}, Tipp ${x.rank}, richtig ${x.actual}, ${word}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><b aria-hidden="true">${esc(p.name)}</b><span class="verdict p${x.points}" aria-hidden="true">${word} ${x.points ? '+' + x.points : '0'}</span></div>`;
+        return `<div class="rc" style="${pvars(p.color)}" aria-label="${esc(t('res.aria', { name: nameOf(p), country: cName(x.iso), rank: x.rank, actual: x.actual, word }))}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><b aria-hidden="true">${esc(nameOf(p))}</b><span class="verdict p${x.points}" aria-hidden="true">${word} ${x.points ? '+' + x.points : '0'}</span></div>`;
       }).join('');
-      const note = ref ? `<p class="refnote"><span class="refmark" aria-hidden="true"></span>= Deutschland (${esc(valueText(ref, c))})</p>` : '';
-      const btn = `<button type="button" class="btn primary big" id="btnToBoard">${S.shown ? 'Figuren ziehen' : 'Weiter'}</button>`;
-      tray.innerHTML = `<div class="res" aria-label="Ergebnis Runde ${r.number}">${rows}${note}</div><div class="acts">${btn}</div>`;
+      const note = ref ? `<p class="refnote"><span class="refmark" aria-hidden="true"></span>${esc(t('res.ref', { country: cName(REF_ISO), value: valueText(ref, c) }))}</p>` : '';
+      const btn = `<button type="button" class="btn primary big" id="btnToBoard">${S.shown ? t('btn.move') : t('btn.continue')}</button>`;
+      tray.innerHTML = `<div class="res" aria-label="${esc(t('res.roundAria', { n: r.number }))}">${rows}${note}</div><div class="acts">${btn}</div>`;
       return;
     }
     const cur = L.currentPlayerId(g);
     const last = r.guesses[r.guesses.length - 1];
     const undo = last && canAct(last.player)
-      ? `<button type="button" class="btn" id="btnUndo">Tipp von ${esc(player(last.player).name)} zurücknehmen</button>`
+      ? `<button type="button" class="btn" id="btnUndo">${esc(t('undo', { name: pName(last.player) }))}</button>`
       : '';
     if (cur === null) {
-      tray.innerHTML = `<div class="acts start">${undo}<button type="button" class="btn primary big" id="btnReveal">Karten umdrehen</button></div>
-        <div class="turn"><div><div class="who-t">Alle haben getippt</div><div class="hint">Die Karten werden umgedreht und nach ${esc(c.name)} sortiert.</div></div></div>`;
+      tray.innerHTML = `<div class="acts start">${undo}<button type="button" class="btn primary big" id="btnReveal">${t('btn.reveal')}</button></div>
+        <div class="turn"><div><div class="who-t">${t('tray.allGuessed')}</div><div class="hint">${esc(t('tray.sortHint', { cat: catName(c) }))}</div></div></div>`;
       return;
     }
     const p = player(cur);
@@ -801,19 +806,20 @@
     const avail = L.availableRanks(g);
     const me = canAct(cur);
     // online sieht jeder, was der Spieler am Zug gerade gewählt hat
+    const sel = S.sel ? { country: esc(cName(S.sel)) } : null;
     let hint = me
-      ? (S.sel ? `Auf welchen Rang kommt <b>${esc(BY[S.sel].name)}</b>?` : 'Tippe ein freies Land an.')
+      ? (sel ? t('hint.rank', sel) : t('hint.pick'))
       : isCpu(cur)
-        ? (S.sel ? `Der Computer legt auf <b>${esc(BY[S.sel].name)}</b> …` : 'Der Computer überlegt …')
-        : (S.sel ? `Überlegt gerade: <b>${esc(BY[S.sel].name)}</b> …` : 'Wählt gerade ein Land …');
+        ? (sel ? t('hint.cpuSel', sel) : t('hint.cpuThink'))
+        : (sel ? t('hint.otherSel', sel) : t('hint.otherPick'));
     let extra = '';
-    if (S.online && me && !isMine(cur)) hint = `${esc(p.name)} hat noch kein Gerät, du darfst für ${esc(p.name)} tippen. ${hint}`;
-    if (S.online && seatGone(cur)) { hint = `${esc(p.name)} ist gerade nicht verbunden.`; extra = takeBtn(cur); }
-    const head = S.online && isMine(cur) ? `Du bist dran, ${esc(p.name)}!` : `${esc(p.name)} ist dran`;
+    if (S.online && me && !isMine(cur)) hint = `${esc(t('hint.noDevice', { name: nameOf(p) }))} ${hint}`;
+    if (S.online && seatGone(cur)) { hint = esc(t('hint.away', { name: nameOf(p) })); extra = takeBtn(cur); }
+    const head = esc(S.online && isMine(cur) ? t('head.you', { name: nameOf(p) }) : t('head.turn', { name: nameOf(p) }));
     const tiles = Array.from({ length: n }, (_, i) => i + 1).map((k) =>
-      `<button type="button" class="tile" data-rank="${k}" ${me && S.sel && avail.includes(k) ? '' : 'disabled'} aria-label="Rang ${k}">${k}</button>`).join('');
+      `<button type="button" class="tile" data-rank="${k}" ${me && S.sel && avail.includes(k) ? '' : 'disabled'} aria-label="${t('rank.aria', { n: k })}">${k}</button>`).join('');
     // Zuschauer brauchen keine Rang-Plättchen: der Tipp erscheint auf der Karte
-    const ranks = me ? `<div class="ranks" style="${pvars(p.color)}"><div class="tiles" role="group" aria-label="Rang wählen">${tiles}</div><div class="rank-cap"><span>1 = höchstes</span><span>${n} = niedrigstes</span></div></div>` : '';
+    const ranks = me ? `<div class="ranks" style="${pvars(p.color)}"><div class="tiles" role="group" aria-label="${t('rank.group')}">${tiles}</div><div class="rank-cap"><span>${t('rank.high')}</span><span>${t('rank.low', { n })}</span></div></div>` : '';
     tray.innerHTML = `<div class="turn" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="who-t">${head}</div><div class="hint">${hint}</div></div></div>
       ${ranks}<div class="acts">${extra}${undo}</div>`;
   }
@@ -821,25 +827,25 @@
   function boardTray() {
     const g = S.game;
     if (S.shown) {
-      return `<div class="turn"><div><div class="who-t">Ergebnis Runde ${g.round.number}</div><div class="hint">Die Figuren ziehen gleich los.</div></div></div>
-        <div class="acts"><button type="button" class="btn primary big" id="btnToBoard">Figuren ziehen</button></div>`;
+      return `<div class="turn"><div><div class="who-t">${t('board.result', { n: g.round.number })}</div><div class="hint">${t('board.resultHint')}</div></div></div>
+        <div class="acts"><button type="button" class="btn primary big" id="btnToBoard">${t('btn.move')}</button></div>`;
     }
     if (g.winners) {
       const w = g.winners.map((id) => player(id));
-      return `<div class="turn win"><span class="tok" style="${pvars(w[0].color)}" aria-hidden="true">${pal(w[0].color).sym}</span><div><div class="who-t">${esc(names(g.winners))} ${w.length > 1 ? 'gewinnen gemeinsam' : 'gewinnt'}!</div><div class="hint">Ziel erreicht in Runde ${g.round.number}.</div></div></div>
-        <div class="acts"><button type="button" class="btn" id="btnNewGame">${S.online ? 'Raum verlassen' : 'Neues Spiel'}</button><button type="button" class="btn primary big" id="btnRematch">Revanche</button></div>`;
+      return `<div class="turn win"><span class="tok" style="${pvars(w[0].color)}" aria-hidden="true">${pal(w[0].color).sym}</span><div><div class="who-t">${esc(t(w.length > 1 ? 'win.many' : 'win.one', { names: names(g.winners) }))}</div><div class="hint">${t('win.hint', { n: g.round.number })}</div></div></div>
+        <div class="acts"><button type="button" class="btn" id="btnNewGame">${S.online ? t('btn.leaveRoom') : t('btn.newGame')}</button><button type="button" class="btn primary big" id="btnRematch">${t('btn.rematch')}</button></div>`;
     }
     const h = L.openHurdle(g);
     if (h) {
       const p = player(h.player);
-      const what = h.type === 'map' ? 'Wo liegt das Land auf der Karte?' : 'Wie heißt die Hauptstadt?';
-      const after = g.round.hurdles.filter((x) => x.correct === null && x !== h).map((x) => player(x.player).name);
-      return `<div class="turn" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="who-t">${esc(p.name)}: Hürde ${icon(h.type, 'inl')}${HURDLE[h.type]}</div><div class="hint">${what} Richtig: noch ${h.remaining} ${h.remaining === 1 ? 'Feld' : 'Felder'} weiter. Falsch: vor der Hürde stehen bleiben.${after.length ? ` Danach: ${esc(after.join(', '))}.` : ''}</div></div></div>
-        <div class="acts"><button type="button" class="btn primary big" id="btnAsk">Frage zeigen</button></div>`;
+      const what = h.type === 'map' ? t('hurdle.whatMap') : t('hurdle.whatCap');
+      const after = g.round.hurdles.filter((x) => x.correct === null && x !== h).map((x) => pName(x.player));
+      return `<div class="turn" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="who-t">${t('hurdle.head', { name: esc(nameOf(p)), icon: icon(h.type, 'inl'), type: HURDLE[h.type] })}</div><div class="hint">${t('hurdle.hint', { what, n: h.remaining })}${after.length ? esc(t('hurdle.after', { names: after.join(', ') })) : ''}</div></div></div>
+        <div class="acts"><button type="button" class="btn primary big" id="btnAsk">${t('btn.ask')}</button></div>`;
     }
     const lead = Math.max(...g.players.map((p) => p.pos));
-    return `<div class="turn"><div><div class="who-t">Alle Figuren gezogen</div><div class="hint">Vorne: ${esc(names(g.players.filter((p) => p.pos === lead).map((p) => p.id)))} auf Feld ${lead}. Ziel ist Feld ${L.BOARD_FIELDS}.</div></div></div>
-      <div class="acts"><button type="button" class="btn primary big" id="btnNext">Nächste Runde</button></div>`;
+    return `<div class="turn"><div><div class="who-t">${t('moved.title')}</div><div class="hint">${esc(t('moved.hint', { names: names(g.players.filter((p) => p.pos === lead).map((p) => p.id)), lead, goal: L.BOARD_FIELDS }))}</div></div></div>
+      <div class="acts"><button type="button" class="btn primary big" id="btnNext">${t('btn.nextRound')}</button></div>`;
   }
 
   /* ---------- Hürdenfrage ---------- */
@@ -851,8 +857,7 @@
     openDialog('quiz');
     renderQuiz();
     cpuTick();
-    const c = BY[h.iso];
-    say(`${player(h.player).name}: ${h.type === 'map' ? `Welche Nummer hat ${c.name} auf der Karte?` : `Wie heißt die Hauptstadt von ${c.name}?`}`);
+    say(t(h.type === 'map' ? 'say.qMap' : 'say.qCap', { name: pName(h.player), country: cName(h.iso) }));
   }
 
   function renderQuiz() {
@@ -865,24 +870,25 @@
     // online antwortet nur das Gerät der Figur (Figur ohne Gerät: wer die Frage geöffnet hat), die anderen schauen live zu
     const mine = canAct(h.player) && (!S.online || !!seatOf(h.player) || !q.opener || q.opener === S.online.me);
     q.mine = mine;
-    const watch = `<span class="qwatch" role="status"><span class="tok" style="${pvars(p.color)}" aria-hidden="true">${pal(p.color).sym}</span><span class="qw-t">${esc(p.name)} antwortet …</span></span>`;
-    const head = `<div class="qhead" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="qkicker">${esc(p.name)} · Hürde zwischen Feld ${h.at} und ${h.at + 1} · ${HURDLE[h.type]}</div>
-      <h2 id="quizTitle" tabindex="-1">${icon(h.type, 'qic')}${h.type === 'map' ? 'Wo liegt' : 'Hauptstadt von'} ${flagHtml(h.iso, 'q')} <span>${esc(c.name)}${h.type === 'map' ? '?' : ''}</span></h2></div></div>`;
+    const watch = `<span class="qwatch" role="status"><span class="tok" style="${pvars(p.color)}" aria-hidden="true">${pal(p.color).sym}</span><span class="qw-t">${esc(t('q.answering', { name: nameOf(p) }))}</span></span>`;
+    const pre = h.type === 'map' ? 'q.mapPre' : 'q.capPre', post = h.type === 'map' ? 'q.mapPost' : 'q.capPost';
+    const head = `<div class="qhead" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="qkicker">${esc(t('q.kicker', { name: nameOf(p), a: h.at, b: h.at + 1, type: HURDLE[h.type] }))}</div>
+      <h2 id="quizTitle" tabindex="-1">${icon(h.type, 'qic')}${esc(t(pre))} ${flagHtml(h.iso, 'q')} <span>${esc(I.country(c))}${esc(t(post))}</span></h2></div></div>`;
     if (h.type === 'capital') {
       if (q.step === 'ask' && !mine) {
-        box.innerHTML = `${head}<div class="qform"><label class="sr-only" for="qInput">Hauptstadt</label>
-          <input id="qInput" type="text" disabled placeholder="${esc(p.name)} tippt …" value="${esc(q.typed || '')}">
+        box.innerHTML = `${head}<div class="qform"><label class="sr-only" for="qInput">${t('q.capLabel')}</label>
+          <input id="qInput" type="text" disabled placeholder="${esc(t('q.typing', { name: nameOf(p) }))}" value="${esc(q.typed || '')}">
           <div class="dialog-actions">${watch}</div></div>`;
       } else if (q.step === 'ask') {
-        box.innerHTML = `${head}<form class="qform" id="qForm" autocomplete="off"><label class="sr-only" for="qInput">Hauptstadt</label>
-          <input id="qInput" type="text" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Hauptstadt eintippen">
-          <div class="dialog-actions"><button type="button" class="btn" id="qSkip">Weiß ich nicht</button><button type="submit" class="btn primary big" id="qSubmit" disabled>Antworten</button></div></form>`;
+        box.innerHTML = `${head}<form class="qform" id="qForm" autocomplete="off"><label class="sr-only" for="qInput">${t('q.capLabel')}</label>
+          <input id="qInput" type="text" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${esc(t('q.capPh'))}">
+          <div class="dialog-actions"><button type="button" class="btn" id="qSkip">${t('q.skip')}</button><button type="submit" class="btn primary big" id="qSubmit" disabled>${t('q.submit')}</button></div></form>`;
         const inp = $('qInput');
         inp.addEventListener('input', () => { $('qSubmit').disabled = !inp.value.trim(); pushLive(); });
         inp.focus(); // direkt, damit iPadOS die Tastatur öffnet
       } else {
-        const all = [c.capital].concat(c.capitalAlt || []);
-        box.innerHTML = `${head}${verdictHtml(q, `Richtig ist: <b>${esc(all.join(' oder '))}</b>.`)}`;
+        const all = I.capitals(c);
+        box.innerHTML = `${head}${verdictHtml(q, t('q.solCap', { x: esc(all.join(` ${t('or')} `)) }))}`;
         focusResult();
       }
       return;
@@ -891,12 +897,12 @@
     const mark = {};
     if (q.step === 'result') { mark[c.plan] = 'right'; if (q.sel && q.sel !== c.plan) mark[q.sel] = 'wrong'; } else if (q.sel) mark[q.sel] = 'chosen';
     const mapUi = `<div class="qmap" id="qMap"><svg id="qSvg" viewBox="0 0 ${MAP.w} ${MAP.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="sea" x="-2000" y="-2000" width="5000" height="5000"/><g class="land">${LAND}</g><g id="qMarks">${markersSvg(1, mark)}</g></svg>
-      <div class="zoom"><button type="button" class="btn" data-z="in" aria-label="Vergrößern">+</button><button type="button" class="btn" data-z="out" aria-label="Verkleinern">−</button><button type="button" class="btn" data-z="all">Welt</button></div></div>`;
+      <div class="zoom"><button type="button" class="btn" data-z="in" aria-label="${t('zoom.in')}">+</button><button type="button" class="btn" data-z="out" aria-label="${t('zoom.out')}">−</button><button type="button" class="btn" data-z="all">${t('zoom.world')}</button></div></div>`;
     if (q.step === 'ask' && !mine) {
-      box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>Nummer</span><input id="qNum" type="text" disabled value="${q.sel || ''}"></label>${watch}</div>`;
+      box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>${t('q.number')}</span><input id="qNum" type="text" disabled value="${q.sel || ''}"></label>${watch}</div>`;
       initMapZoom();
     } else if (q.step === 'ask') {
-      box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>Nummer</span><input id="qNum" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="${q.sel || ''}" aria-describedby="qHint"></label><span class="qhint" id="qHint">Nummer antippen oder eingeben. Kleine Punkte werden beim Vergrößern (zwei Finger auseinander) zu Nummern.</span><span class="qbtns"><button type="button" class="btn" id="qSkip">Weiß ich nicht</button><button type="button" class="btn primary big" id="qSubmit" ${q.sel ? '' : 'disabled'}>Antworten</button></span></div>`;
+      box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>${t('q.number')}</span><input id="qNum" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="${q.sel || ''}" aria-describedby="qHint"></label><span class="qhint" id="qHint">${t('q.mapHint')}</span><span class="qbtns"><button type="button" class="btn" id="qSkip">${t('q.skip')}</button><button type="button" class="btn primary big" id="qSubmit" ${q.sel ? '' : 'disabled'}>${t('q.submit')}</button></span></div>`;
       $('qNum').addEventListener('input', (e) => {
         const v = e.target.value.replace(/\D/g, '');
         if (v !== e.target.value) e.target.value = v;
@@ -906,7 +912,7 @@
       initMapZoom();
       $('quizTitle').focus();
     } else {
-      box.innerHTML = `${head}${mapUi}${verdictHtml(q, `Richtig ist Nummer <b>${c.plan}</b>.`)}`;
+      box.innerHTML = `${head}${mapUi}${verdictHtml(q, t('q.solMap', { n: c.plan }))}`;
       initMapZoom();
       focusResult();
     }
@@ -955,24 +961,26 @@
   function blastText(h) {
     const g = S.game;
     if (!g || !g.options.explode || !(g.blown || []).includes(h.at)) return '.';
-    const free = g.round.hurdles.filter((x) => x.free && x.at === h.at).map((x) => player(x.player).name);
-    return ` und sprengt sie weg! Die Hürde ist für alle verschwunden.${free.length ? ` ${esc(free.join(' und '))} ${free.length > 1 ? 'ziehen' : 'zieht'} ohne Frage weiter.` : ''}`;
+    const free = g.round.hurdles.filter((x) => x.free && x.at === h.at).map((x) => pName(x.player));
+    return `${t('q.blast')}${free.length ? esc(t('q.free', { names: I.list(free), n: free.length })) : ''}`;
   }
 
   function verdictHtml(q, solution) {
     const p = player(q.hurdle.player);
-    const given = q.answer ? `Antwort: „${esc(q.answer)}“. ` : '';
+    // Kartenfrage: die Antwort aus der gewählten Nummer bilden (online kommt der Text sonst in der Sprache des anderen Geräts)
+    const ans = q.hurdle.type === 'map' && q.sel ? t('q.numberN', { n: q.sel }) : q.answer;
+    const given = ans ? esc(t('q.answer', { a: ans })) : '';
     let over = '';
     if (!q.correct) {
       over = q.confirm
-        ? '<button type="button" class="btn warn" id="qOverride">Ja, als richtig zählen</button>'
-        : '<button type="button" class="btn" id="qOverride">Tisch entscheidet: doch richtig?</button>';
+        ? `<button type="button" class="btn warn" id="qOverride">${t('q.overrideSure')}</button>`
+        : `<button type="button" class="btn" id="qOverride">${t('q.override')}</button>`;
     }
     const msg = q.correct
-      ? `<div class="qres ok" role="status"><b>${q.overruled ? 'Vom Tisch als richtig gezählt.' : 'Richtig!'}</b> ${esc(p.name)} springt über die Hürde${blastText(q.hurdle)}</div>`
-      : `<div class="qres no" role="status"><b>Leider falsch.</b> ${given}${solution} ${esc(p.name)} bleibt vor der Hürde stehen.</div>`;
+      ? `<div class="qres ok" role="status"><b>${q.overruled ? t('q.overruled') : t('q.right')}</b> ${esc(t('q.jumps', { name: nameOf(p) }))}${blastText(q.hurdle)}</div>`
+      : `<div class="qres no" role="status"><b>${t('q.wrong')}</b> ${given}${solution} ${esc(t('q.stays', { name: nameOf(p) }))}</div>`;
     // „Weiter“ rechts, der Einspruch links: nicht dort, wo vorher „Weiß ich nicht“ / „Antworten“ war
-    return `${msg}<div class="dialog-actions result"><span>${over}</span><button type="button" class="btn primary big" id="qDone">Weiter</button></div>`;
+    return `${msg}<div class="dialog-actions result"><span>${over}</span><button type="button" class="btn primary big" id="qDone">${t('btn.continue')}</button></div>`;
   }
 
   const RESULT_LOCK_MS = 1000; // Ergebnis erst lesen, dann weiter: schützt vor Doppeltipps
@@ -1001,12 +1009,12 @@
     S.lockUntil = performance.now() + RESULT_LOCK_MS;
     save();
     renderQuiz();
-    say(correct ? 'Richtig!' : `Leider falsch. Richtig ist ${h.type === 'capital' ? c.capital : 'Nummer ' + c.plan}.`);
+    say(correct ? t('say.right') : h.type === 'capital' ? t('say.wrongCap', { x: I.capitals(c)[0] }) : t('say.wrongMap', { n: c.plan }));
   }
 
   function overrideQuiz() {
     if (locked() || !S.quiz || S.quiz.correct) return;
-    if (!S.quiz.confirm) { S.quiz.confirm = true; lock(); renderQuiz(); say('Wirklich als richtig zählen? Zum Bestätigen noch einmal tippen.'); return; }
+    if (!S.quiz.confirm) { S.quiz.confirm = true; lock(); renderQuiz(); say(t('say.confirm')); return; }
     if (S.online) { onlineOverride(); return; }
     try { S.game = L.overrideHurdle(S.game, DATA, Math.random); } catch (e) { return; }
     S.quiz.correct = true;
@@ -1014,7 +1022,7 @@
     lock();
     save();
     renderQuiz();
-    say('Als richtig gezählt.');
+    say(t('say.overruled'));
   }
 
   function closeQuiz() {
@@ -1160,13 +1168,13 @@
         const c = PLANNED.find((x) => x.plan === g0.mk);
         const [cx, cy] = project(c.lat, c.lon);
         zoomAt(0.4, cx, cy);
-        say('Vergrößert. Jetzt die Nummer antippen.');
+        say(t('say.zoomed'));
         gesture = null;
         return;
       }
       if (g0 && !g0.moved && g0.mk != null && pts.size === 0 && q.step === 'ask' && q.mine !== false && e.type === 'pointerup') {
         setMapSel(g0.mk);
-        say(`Nummer ${g0.mk} gewählt.`);
+        say(t('say.picked', { n: g0.mk }));
         return;
       }
       // verbleibender Finger: neue Geste ab hier
@@ -1211,13 +1219,13 @@
     lock();
     save();
     render();
-    say(`Runde 1: ${cat().name}. ${S.game.players[L.currentPlayerId(S.game)].name} ist dran.`);
+    say(t('say.round', { n: 1, cat: catName(cat()), name: pName(L.currentPlayerId(S.game)) }));
   }
 
   function startGame() {
     const d = S.draft;
     const players = draftPlayers(d);
-    if (!players) { toast('Mindestens ein Mensch muss mitspielen.', true); return; }
+    if (!players) { toast(t('toast.needHuman'), true); return; }
     newGameFrom(players, { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, explode: d.explode, scope: d.scope });
   }
 
@@ -1233,21 +1241,21 @@
     if (S.online) { onlineSel(S.sel === iso ? null : iso); return; }
     S.sel = S.sel === iso ? null : iso;
     renderGame();
-    if (S.sel) say(`${BY[iso].name} gewählt. Rang 1 bis ${S.game.options.cards} wählen.`);
+    if (S.sel) say(t('say.cardPicked', { country: cName(iso), n: S.game.options.cards }));
   }
 
   function pickRank(rank) {
     if (locked() || !S.sel || !canAct(L.currentPlayerId(S.game))) return;
     if (S.online) { onlineGuess(S.sel, rank); return; }
-    const who = player(L.currentPlayerId(S.game)).name;
+    const who = pName(L.currentPlayerId(S.game));
     try { S.game = L.placeGuess(S.game, S.sel, rank); } catch (e) { return; }
-    const placed = BY[S.sel].name;
+    const placed = cName(S.sel);
     S.sel = null;
     lock();
     save();
     renderGame();
     const next = L.currentPlayerId(S.game);
-    say(`${who}: ${placed} auf Rang ${rank}. ${next === null ? 'Alle haben getippt.' : player(next).name + ' ist dran.'}`);
+    say(`${t('say.placed', { who, country: placed, rank })} ${next === null ? t('say.allGuessed') : t('say.turn', { name: pName(next) })}`);
     pulseTurn();
   }
 
@@ -1268,7 +1276,7 @@
     lock();
     save();
     renderGame();
-    say(`Tipp zurückgenommen. ${player(L.currentPlayerId(S.game)).name} ist dran.`);
+    say(t('say.undone', { name: pName(L.currentPlayerId(S.game)) }));
   }
 
   function revealRound() {
@@ -1292,7 +1300,7 @@
       renderGame();
       const pts = {};
       S.game.round.results.forEach((x) => { pts[x.player] = (pts[x.player] || 0) + x.points; });
-      say('Aufgedeckt. ' + S.game.players.map((p) => `${p.name} plus ${pts[p.id] || 0}`).join(', ') + '.');
+      say(t('say.revealed', { list: S.game.players.map((p) => t('say.plus', { name: nameOf(p), n: pts[p.id] || 0 })).join(', ') }));
       drainOnline();
     };
     if (!motion()) { done(); return; }
@@ -1356,7 +1364,7 @@
     if (S.busy) return;
     S.peek = !S.peek;
     renderGame();
-    say(S.peek ? 'Karten ausgeblendet.' : 'Karten wieder sichtbar.');
+    say(S.peek ? t('say.peekOn') : t('say.peekOff'));
   }
 
   function nextRound() {
@@ -1370,7 +1378,7 @@
     lock();
     save();
     renderGame();
-    say(`Runde ${S.game.round.number}: ${cat().name}. ${player(L.currentPlayerId(S.game)).name} ist dran.`);
+    say(t('say.round', { n: S.game.round.number, cat: catName(cat()), name: pName(L.currentPlayerId(S.game)) }));
   }
 
   function openDialog(id) {
@@ -1489,7 +1497,12 @@
     if (!h || !isCpu(h.player) || !S.quiz || S.quiz.step !== 'ask') return;
     // gleiche Hürde, gleiche Antwort (auch wenn das Senden wiederholt werden muss)
     const hk = `${S.game.round.number}|${hurdleKey(h)}`;
-    if (!S.cpuAns || S.cpuAns.hk !== hk) S.cpuAns = { hk, a: L.cpuHurdleAnswer(g, DATA, Math.random) };
+    if (!S.cpuAns || S.cpuAns.hk !== hk) {
+      const a = L.cpuHurdleAnswer(g, DATA, Math.random);
+      // Hauptstadt in der gewählten Sprache eintippen (zählt in jeder Sprache)
+      if (a.capIso && BY[a.capIso]) { a.answer = I.capitals(BY[a.capIso])[0]; a.correct = L.capitalMatches(BY[h.iso], a.answer, DATA.countries); }
+      S.cpuAns = { hk, a };
+    }
     const a = S.cpuAns.a;
     const still = () => S.quiz && S.quiz.step === 'ask' && hurdleKey(L.openHurdle(S.game)) === hurdleKey(h) && !$('quiz').hidden && cpuDriver();
     const gen = S.gen;
@@ -1552,7 +1565,7 @@
   function cleanDoc(d) {
     if (!d || d.v !== ONLINE_V || !L.isValidState(d.game, DATA)) return null;
     const g = d.game, n = g.players.length, r = g.round;
-    g.players.forEach((p, i) => { p.name = String(p.name).trim().slice(0, 14) || pal(p.color).name || `Spieler ${i + 1}`; });
+    g.players.forEach((p) => { p.name = String(p.name).trim().slice(0, 14) || pal(p.color).name; });
     if (!Array.isArray(d.seats) || d.seats.length !== n) return null;
     if (r.phase === 'revealed') {
       // aufgedeckte Runde: Ergebnisse, Ränge und Startfelder genau prüfen (sonst stürzt die Anzeige ab)
@@ -1590,11 +1603,11 @@
   function onDoc(raw) {
     const o = S.online;
     if (!o) return;
-    if (raw === null) { toast('Der Raum existiert nicht mehr.'); leaveOnline(); return; }
+    if (raw === null) { toast(t('online.gone')); leaveOnline(); return; }
     const d = cleanDoc(raw);
     if (!d) {
       // Stand lässt sich nicht lesen (meist: andere App-Version auf einem Gerät)
-      if (!o.bad) { o.bad = true; toast('Dieses Gerät versteht den Spielstand nicht. Bitte die Seite neu laden.', true); }
+      if (!o.bad) { o.bad = true; toast(t('online.bad'), true); }
       return;
     }
     o.bad = false;
@@ -1636,13 +1649,13 @@
     // gemeinsame Schritte: kurz auf allen Geräten sperren und sagen, wer gedrückt hat
     let step = '';
     if (prev) {
-      if (revealNow) step = 'Karten umgedreht';
-      else if (g.round.number === 1 && pg.winners && !g.winners) step = 'Revanche gestartet';
-      else if (g.round.number !== pg.round.number) step = 'Nächste Runde';
-      else if (newMove && !prev.ui.quiz) step = 'Figuren ziehen';
-      else if (d.ui.quiz && !prev.ui.quiz) step = 'Frage gezeigt';
-      else if (!d.ui.quiz && prev.ui.quiz) step = 'Frage geschlossen';
-      else if (d.ui.quiz && d.ui.quiz.overruled && prev.ui.quiz && !prev.ui.quiz.overruled) step = 'als richtig gezählt';
+      if (revealNow) step = t('step.reveal');
+      else if (g.round.number === 1 && pg.winners && !g.winners) step = t('step.rematch');
+      else if (g.round.number !== pg.round.number) step = t('step.next');
+      else if (newMove && !prev.ui.quiz) step = t('step.move');
+      else if (d.ui.quiz && !prev.ui.quiz) step = t('step.ask');
+      else if (!d.ui.quiz && prev.ui.quiz) step = t('step.close');
+      else if (d.ui.quiz && d.ui.quiz.overruled && prev.ui.quiz && !prev.ui.quiz.overruled) step = t('step.overrule');
     }
     if (step) {
       S.sharedUntil = performance.now() + 1200;
@@ -1668,19 +1681,19 @@
     S.shown = null;
     const firstShow = $('game').hidden;
     render();
-    if (prev && pg.round.number !== g.round.number) say(`Runde ${g.round.number}: ${cat().name}. ${player(L.currentPlayerId(g)).name} ist dran.`);
+    if (prev && pg.round.number !== g.round.number) say(t('say.round', { n: g.round.number, cat: catName(cat()), name: pName(L.currentPlayerId(g)) }));
     else if (prev && g.round.guesses.length !== pg.round.guesses.length) {
       const cur = L.currentPlayerId(g);
       if (cur !== null && g.round.guesses.length > pg.round.guesses.length) {
         const x = g.round.guesses[g.round.guesses.length - 1];
-        say(`${player(x.player).name}: ${BY[x.iso].name} auf Rang ${x.rank}. ${player(cur).name} ist dran.`);
+        say(`${t('say.placed', { who: pName(x.player), country: cName(x.iso), rank: x.rank })} ${t('say.turn', { name: pName(cur) })}`);
         pulseTurn();
-      } else if (cur === null) say('Alle haben getippt.');
+      } else if (cur === null) say(t('say.allGuessed'));
     } else if (prev && pg.round.phase === 'revealed' && g.round.phase === 'revealed' && !d.ui.quiz && prev.ui.quiz) announceBoard();
     if (firstShow) sizeBoard();
   }
 
-  const byName = (d) => { const i = d.seats.indexOf(d.by); return i >= 0 ? d.game.players[i].name : 'Ein Mitspieler'; };
+  const byName = (d) => { const i = d.seats.indexOf(d.by); return i >= 0 ? nameOf(d.game.players[i]) : t('online.someone'); };
   /* Bin ich dran (Tipp oder Hürde)? Dann Titel und Ansage, auf dem Handy die Karten ins Bild holen. */
   function myTurnNow() {
     const g = S.game;
@@ -1693,11 +1706,11 @@
   function updateMyTurn(prev) {
     const o = S.online;
     const now = myTurnNow();
-    document.title = now ? '● Du bist dran – Globalmaximo' : 'Globalmaximo';
+    document.title = now ? t('title.turn') : 'Globalmaximo';
     const was = o.myTurn;
     o.myTurn = now;
     if (!now || was || !prev) return;
-    say('Du bist dran.');
+    say(t('say.yourTurn'));
     if (S.game.round.phase === 'guessing' && window.innerWidth <= 600) {
       setTimeout(() => { if (!S.busy && $('cards').parentNode === $('table')) $('cards').scrollIntoView({ block: 'nearest', behavior: motion() ? 'smooth' : 'auto' }); }, 120);
     }
@@ -1730,10 +1743,9 @@
     if (uq.step === 'result') {
       S.lockUntil = performance.now() + RESULT_LOCK_MS;
       const c = BY[h.iso];
-      say(S.quiz.correct ? (uq.overruled ? 'Als richtig gezählt.' : 'Richtig!') : `Leider falsch. Richtig ist ${h.type === 'capital' ? c.capital : 'Nummer ' + c.plan}.`);
+      say(S.quiz.correct ? (uq.overruled ? t('say.overruled') : t('say.right')) : h.type === 'capital' ? t('say.wrongCap', { x: I.capitals(c)[0] }) : t('say.wrongMap', { n: c.plan }));
     } else {
-      const c = BY[h.iso];
-      say(`${player(h.player).name}: ${h.type === 'map' ? `Welche Nummer hat ${c.name} auf der Karte?` : `Wie heißt die Hauptstadt von ${c.name}?`}`);
+      say(t(h.type === 'map' ? 'say.qMap' : 'say.qCap', { name: pName(h.player), country: cName(h.iso) }));
     }
   }
 
@@ -1743,7 +1755,7 @@
     const h = S.game && L.openHurdle(S.game);
     if (!w || !h) return;
     const gone = seatGone(h.player);
-    w.querySelector('.qw-t').textContent = gone ? `${player(h.player).name} ist gerade nicht verbunden.` : `${player(h.player).name} antwortet …`;
+    w.querySelector('.qw-t').textContent = gone ? t('hint.away', { name: pName(h.player) }) : t('q.answering', { name: pName(h.player) });
     const b = w.querySelector('[data-take]');
     if (gone && !b) w.insertAdjacentHTML('beforeend', takeBtn(h.player));
     if (!gone && b) b.remove();
@@ -1823,8 +1835,8 @@
   async function act(fn) {
     const o = S.online;
     if (!o || !o.doc) return null;
-    if (o.acting) { toast('Moment, wird noch gesendet …'); return null; }
-    if (!o.conn) { toast('Keine Verbindung. Bitte warten, bis der Punkt wieder grün ist.', true); return null; }
+    if (o.acting) { toast(t('online.sending')); return null; }
+    if (!o.conn) { toast(t('online.noConnDot'), true); return null; }
     o.acting = true;
     const seq = o.queue.length ? o.queue[o.queue.length - 1].seq : o.doc.seq; // gegen den neuesten bekannten Stand
     let out = null;
@@ -1835,7 +1847,7 @@
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
       ]);
     } catch (e) {
-      toast('Keine Verbindung. Bitte gleich noch einmal versuchen.', true);
+      toast(t('online.retry'), true);
     }
     if (S.online !== o) return null;
     o.acting = false;
@@ -1928,32 +1940,32 @@
     if (S.connecting) return;
     const d = S.draft;
     const players = draftPlayers(d);
-    if (!players) { toast('Mindestens ein Mensch muss mitspielen.', true); return; }
+    if (!players) { toast(t('toast.needHuman'), true); return; }
     const options = { cards: Math.max(d.cards, d.count), categories: d.categories.slice(), easy: d.easy, explode: d.explode, scope: d.scope };
     const game = L.newGame(DATA, { players, options }, Math.random);
-    setConnecting(true, 'Raum wird eröffnet …');
+    setConnecting(true, t('online.creating'));
     try {
       const res = await OL.create({ v: ONLINE_V, game, seats: players.map(() => null), ui: freshUi() });
       await enterOnline(res.code, true);
     } catch (e) {
-      toast('Online-Spiel konnte nicht eröffnet werden. Ist das Gerät mit dem Internet verbunden?');
+      toast(t('online.createFail'));
     }
     setConnecting(false);
   }
 
   async function joinOnline(code, auto) {
     code = OL.normCode(code);
-    if (!OL.validCode(code)) { toast('Der Code hat 4 Zeichen, zum Beispiel K7MX.'); return; }
+    if (!OL.validCode(code)) { toast(t('online.codeBad')); return; }
     if (S.connecting) return;
-    setConnecting(true, `Verbinde mit Raum ${code} …`);
+    setConnecting(true, t('online.connecting', { code }));
     try {
       await enterOnline(code, !auto);
     } catch (e) {
       if (/nicht gefunden/.test(e && e.message)) {
-        toast(`Raum ${code} gibt es nicht (mehr). Code richtig?`);
+        toast(t('online.noRoom', { code }));
         if (S.rejoin === code) { S.rejoin = null; save(); }
-      } else if (/Version/.test(e && e.message)) toast('Dieses Gerät versteht den Spielstand nicht. Bitte die Seite neu laden.', true);
-      else toast('Keine Verbindung zum Online-Spiel. Bitte später noch einmal versuchen.', true);
+      } else if (/Version/.test(e && e.message)) toast(t('online.bad'), true);
+      else toast(t('online.noConn'), true);
     }
     setConnecting(false);
     if (!S.online) renderSetup();
@@ -1971,7 +1983,7 @@
     const joinP = OL.join(code, {
         onDoc: (raw) => { if (S.online === o) onDoc(raw); },
         onLive: (v) => { if (S.online === o) onLive(v); },
-        onConn: (on) => { if (S.online === o) { const was = o.conn; o.conn = on || !o.hadConn; renderOnlineBadge(); if (on && o.hadConn && !was) toast('Wieder verbunden.'); if (on) o.hadConn = true; cpuTick(); } },
+        onConn: (on) => { if (S.online === o) { const was = o.conn; o.conn = on || !o.hadConn; renderOnlineBadge(); if (on && o.hadConn && !was) toast(t('online.back')); if (on) o.hadConn = true; cpuTick(); } },
         onPresence: (v) => {
           if (S.online !== o) return;
           o.present = v && typeof v === 'object' ? v : {};
@@ -1980,7 +1992,7 @@
           if (S.quiz && S.quiz.step === 'ask' && !S.quiz.mine) renderWatchTake();
           cpuTick();
         },
-        onError: () => { if (S.online === o) { toast('Verbindung zum Raum verloren. Bitte neu beitreten.', true); leaveOnline(); } }
+        onError: () => { if (S.online === o) { toast(t('online.lost'), true); leaveOnline(); } }
       });
     try {
       o.room = await Promise.race([joinP, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 12000); })]);
@@ -2036,22 +2048,22 @@
     $('roomUrl').textContent = roomLink(o.code).replace(/^https?:\/\//, '');
     const present = o.present || {};
     $('seats').innerHTML = o.doc.game.players.map((p) => {
-      if (p.cpu) return `<div class="seatrow"><button type="button" class="seat cpu" disabled style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="sn">${esc(p.name)}</span><span class="ss">Computer · ${CPU_LABEL[p.cpu]}</span></button></div>`;
+      if (p.cpu) return `<div class="seatrow"><button type="button" class="seat cpu" disabled style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="sn">${esc(nameOf(p))}</span><span class="ss">${t('seat.cpu', { lv: CPU_LABEL[p.cpu] })}</span></button></div>`;
       const s = o.doc.seats[p.id];
       const st = s === o.me ? 'mine' : s ? 'taken' : 'free';
-      const label = st === 'mine' ? 'Du' : st === 'taken' ? (present[s] ? 'spielt woanders' : 'nicht verbunden · übernehmen') : 'frei';
-      const btn = `<button type="button" class="seat ${st}" data-seat="${p.id}" aria-pressed="${st === 'mine'}" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="sn">${esc(p.name)}</span><span class="ss">${label}</span></button>`;
-      const name = st === 'mine' ? `<label class="seatname"><span>Name</span><input type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" data-name="${p.id}" value="${esc(p.name)}" aria-label="Name für ${esc(pal(p.color).name)}"></label>` : '';
+      const label = st === 'mine' ? t('seat.you') : st === 'taken' ? (present[s] ? t('seat.elsewhere') : t('seat.away')) : t('seat.free');
+      const btn = `<button type="button" class="seat ${st}" data-seat="${p.id}" aria-pressed="${st === 'mine'}" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><span class="sn">${esc(nameOf(p))}</span><span class="ss">${label}</span></button>`;
+      const name = st === 'mine' ? `<label class="seatname"><span>${t('seat.name')}</span><input type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" data-name="${p.id}" value="${esc(nameOf(p))}" aria-label="${esc(t('seat.nameAria', { color: pal(p.color).name }))}"></label>` : '';
       return `<div class="seatrow">${btn}${name}</div>`;
     }).join('');
     const mineCount = o.doc.seats.filter((x, i) => x === o.me && !o.doc.game.players[i].cpu).length;
-    $('roomDone').textContent = mineCount ? 'Fertig' : 'Nur zuschauen';
+    $('roomDone').textContent = mineCount ? t('room.done') : t('room.watch');
   }
   function toggleSeat(id) {
     const o = S.online;
     const s = o && o.doc && o.doc.seats[id];
     // eine Figur, die gerade woanders gespielt wird, nur nach Rückfrage übernehmen
-    if (s && s !== o.me && (o.present || {})[s] && !window.confirm(`${player(id).name} wird gerade auf einem anderen Gerät gespielt. Trotzdem übernehmen?`)) return;
+    if (s && s !== o.me && (o.present || {})[s] && !window.confirm(t('seat.confirm', { name: pName(id) }))) return;
     act((d) => {
       if (!d.seats || d.seats[id] === undefined || d.game.players[id].cpu) return null;
       d.seats[id] = d.seats[id] === o.me ? null : o.me;
@@ -2060,28 +2072,28 @@
   }
   function renameSeat(id, value) {
     const v = String(value || '').trim().slice(0, 14);
-    if (!v || !S.online || !isMine(id) || player(id).name === v) return;
+    if (!v || !S.online || !isMine(id) || player(id).name === v || pName(id) === v) return;
     act((d) => { if (d.seats[id] !== S.online.me) return null; d.game.players[id].name = v; return d; });
   }
   async function shareRoom() {
     const o = S.online;
     if (!o) return;
-    const text = `Spielst du mit bei Globalmaximo? Tippe auf den Link: ${roomLink(o.code)} (Raum-Code ${o.code})`;
+    const text = t('share.text', { link: roomLink(o.code), code: o.code });
     try {
       if (navigator.share) { await navigator.share({ text }); return; }
       await navigator.clipboard.writeText(text);
-      toast('Einladung kopiert.');
+      toast(t('share.copied'));
     } catch (e) { /* abgebrochen */ }
   }
   function renderOnlineBadge() {
     const b = $('btnRoom');
     const o = S.online;
     b.hidden = !o;
-    $('btnNew').textContent = o ? 'Verlassen' : 'Neues Spiel';
+    $('btnNew').textContent = o ? t('top.leave') : t('top.new');
     $('netBanner').hidden = !o || o.conn;
     if (!o) return;
-    b.innerHTML = `<span class="dot${o.conn ? '' : ' off'}" aria-hidden="true"></span>${esc(o.code)}${o.conn ? '' : ' · offline'}`;
-    b.setAttribute('aria-label', `Raum ${o.code}, ${o.conn ? 'verbunden' : 'keine Verbindung'}. Figuren und Einladung.`);
+    b.innerHTML = `<span class="dot${o.conn ? '' : ' off'}" aria-hidden="true"></span>${esc(o.code)}${o.conn ? '' : t('badge.offline')}`;
+    b.setAttribute('aria-label', t('badge.aria', { code: o.code, state: o.conn ? t('badge.on') : t('badge.off') }));
   }
 
   /* ---------- Ereignisse ---------- */
@@ -2141,7 +2153,7 @@
       if (!b) return;
       const id = b.dataset.cat;
       const on = S.draft.categories.includes(id);
-      if (on && S.draft.categories.length === 1) { say('Mindestens eine Kategorie bleibt ausgewählt.'); return; }
+      if (on && S.draft.categories.length === 1) { say(t('say.minCat')); return; }
       S.draft.categories = ALL_CATS.filter((x) => (x === id ? !on : S.draft.categories.includes(x)));
       save();
       renderSetup();
@@ -2190,12 +2202,11 @@
     $('btnRules').addEventListener('click', () => { if (!S.busy) openDialog('rules'); });
     $('btnNew').addEventListener('click', () => {
       if (S.busy) return;
-      $('confirmTitle').textContent = S.online ? 'Raum verlassen?' : 'Neues Spiel beginnen?';
-      $('confirmText').textContent = S.online ? 'Für die anderen läuft das Spiel weiter. Mit dem Code kommst du jederzeit zurück.' : 'Das laufende Spiel wird beendet, der Punktestand geht verloren.';
-      $('btnConfirmNew').textContent = S.online ? 'Verlassen' : 'Neues Spiel';
+      fillConfirm();
       openDialog('confirmNew');
     });
     $('btnView').addEventListener('click', togglePeek);
+    $('langs').addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (b) setLang(b.dataset.lang); });
     $('btnConfirmNew').addEventListener('click', () => { closeDialog($('confirmNew')); if (S.online) leaveOnline(); else backToSetup(); });
     document.querySelectorAll('.overlay:not([data-modal])').forEach((o) => {
       o.addEventListener('click', (e) => { if (e.target === o || e.target.closest('[data-close]')) closeDialog(o); });
@@ -2242,6 +2253,40 @@
     if (window.ResizeObserver) new ResizeObserver(relayout).observe($('game')); else window.addEventListener('resize', relayout);
   }
 
+  /* ---------- Sprache ---------- */
+  function fillConfirm() {
+    const k = S.online ? 'leave' : 'new';
+    $('confirmTitle').textContent = t(`confirm.${k}Title`);
+    $('confirmText').textContent = t(`confirm.${k}Text`);
+    $('btnConfirmNew').textContent = t(`confirm.${k}Btn`);
+  }
+  /* Texte, Namen und Zahlen in der gewählten Sprache neu zeichnen (ohne das Spiel anzurühren) */
+  function applyLang() {
+    I.applyStatic();
+    $('names').dataset.sig = '';
+    $('fan').innerHTML = '';
+    $('cards').innerHTML = ''; // Karten neu bauen (Landnamen), ohne neu auszuteilen
+    render();
+    if (S.online) { renderOnlineBadge(); updateMyTurn(null); }
+    // offene Dialoge mitziehen (die Sprachtasten sind per Tab erreichbar)
+    if (!$('confirmNew').hidden) fillConfirm();
+    if (!$('room').hidden) renderSeats();
+    if (S.quiz && !$('quiz').hidden) {
+      const inp = $('qInput');
+      const typed = inp && !inp.disabled ? inp.value : null;
+      renderQuiz();
+      const inp2 = $('qInput');
+      if (typed != null && inp2 && !inp2.disabled) { inp2.value = typed; if ($('qSubmit')) $('qSubmit').disabled = !typed.trim(); }
+    }
+  }
+  function setLang(l) {
+    clearTimeout(S.langT);
+    // während Karten umgedreht werden oder Figuren laufen, kurz warten
+    if (S.busy) { S.langT = setTimeout(() => setLang(l), 250); return; }
+    if (!I.set(l)) return;
+    applyLang();
+  }
+
   /* ---------- Start ---------- */
   function restore(snap) {
     const saved = snap && (snap.draft || snap.game) ? snap : load();
@@ -2259,6 +2304,7 @@
   function start(snap) {
     try { localStorage.removeItem('globalmaximo.v2'); } catch (e) { /* egal */ }
     restore(snap);
+    I.applyStatic();
     if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(snapshot);
     bind();
     try {

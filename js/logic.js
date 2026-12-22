@@ -79,7 +79,7 @@
     return data.countries.filter(function (c) {
       if (!inScope(c, options)) return false;
       if (type === 'map') return c.plan != null && c.lat != null && c.lon != null;
-      return !!c.capital && !capitalMatches(c, c.name, data.countries);
+      return !!c.capital && !namesOf(c).some(function (n) { return capitalMatches(c, n, data.countries); });
     }).map(function (c) { return c.iso; });
   }
 
@@ -408,6 +408,8 @@
   }
 
   function answersOf(c) { return [c.capital].concat(c.capitalAlt || []).filter(Boolean); }
+  /* Ländername, dazu die Namen in den anderen Sprachen (nameAlt, von i18n.js eingetragen) */
+  function namesOf(c) { return [c.name].concat(c.nameAlt || []).filter(Boolean); }
 
   /* Kleine Tippfehler sind erlaubt: ab 5 Buchstaben einer, ab 9 Buchstaben zwei.
      Aber: Wer eine andere Hauptstadt oder ein Land nennt (Kingstown statt Kingston,
@@ -426,7 +428,7 @@
     if (best === Infinity) return false;
     return !(countries || []).some(function (c) {
       if (c.iso === country.iso) return false;
-      return answersOf(c).concat([c.name]).some(function (x) {
+      return answersOf(c).concat(namesOf(c)).some(function (x) {
         var other = normalize(x);
         return own.indexOf(other) < 0 && editDistance(got, other) < best;
       });
@@ -533,7 +535,8 @@
     return { iso: iso, rank: rank };
   }
 
-  /* Antwort des Computers an der Hürde: { correct, answer, sel }.
+  /* Antwort des Computers an der Hürde: { correct, answer, sel, capIso } (capIso: Land, dessen Hauptstadt er nennt,
+     damit die Oberfläche sie in der gewählten Sprache eintippen kann).
      Bekannte (große) Länder weiß er öfter, kleine seltener. Falsche Antworten sind plausibel:
      eine andere Hauptstadt derselben Region oder ein Nachbarland auf der Karte. */
   function cpuHurdleAnswer(state, data, rng) {
@@ -547,13 +550,13 @@
       (h.type === 'map' ? 0.05 : level === 'easy' ? -0.1 : 0); // Hauptstadt schreiben fällt „Kindern“ schwerer
     var right = rng() < Math.max(0.05, Math.min(0.97, p));
     if (h.type === 'capital') {
-      var answer = c.capital;
+      var from = c;
       if (!right) {
         var others = data.countries.filter(function (x) { return x.iso !== c.iso && x.capital && x.region === c.region; });
         if (!others.length) others = data.countries.filter(function (x) { return x.iso !== c.iso && x.capital; });
-        answer = others[Math.floor(rng() * others.length)].capital;
+        from = others[Math.floor(rng() * others.length)];
       }
-      return { correct: capitalMatches(c, answer, data.countries), answer: answer, sel: null };
+      return { correct: capitalMatches(c, from.capital, data.countries), answer: from.capital, sel: null, capIso: from.iso };
     }
     var sel = c.plan;
     if (!right) {

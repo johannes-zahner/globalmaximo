@@ -30,6 +30,16 @@ button:disabled{cursor:default}
 .round{font:600 17px var(--display);color:#cfe0fb;margin-right:4px;white-space:nowrap}
 .ghost{min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:800;font-size:15px}
 .ghost:active{background:rgba(255,255,255,.14)}
+.langs{display:flex;align-items:center;gap:4px}
+/* im Spiel: Kategorie darf schmaler werden (Rang-1-Text bricht um), damit die Flaggen in der Zeile bleiben */
+.top-actions:not([hidden])~.langs .lang{width:40px}
+.cat{flex:1 1 0;min-width:200px}
+.lang{position:relative;display:grid;place-items:center;width:44px;height:36px;padding:0;border-radius:12px;border:2px solid transparent;background:rgba(255,255,255,.08);opacity:.72;cursor:pointer}
+.lang::after{content:"";position:absolute;inset:-4px -2px} /* Trefferfläche 44 pt */
+.lang img{display:block;width:30px;height:20px;border-radius:3px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+.lang[aria-pressed="true"]{border-color:#fff;background:rgba(255,255,255,.22);opacity:1}
+.lang:active{background:rgba(255,255,255,.3)}
+.top-actions[hidden]+.langs{margin-left:auto}
 
 /* the sea table */
 .game,.setup{margin:0 max(8px,1.1vw) max(8px,1.1vw);border-radius:22px;overflow:auto;-webkit-overflow-scrolling:touch;background-color:var(--sea);background-image:radial-gradient(ellipse at 50% 35%,rgba(255,255,255,.45),rgba(255,255,255,0) 65%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 200' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.45' vector-effect='non-scaling-stroke'%3E%3Cpath vector-effect='non-scaling-stroke' d='M0 40H400M0 80H400M0 120H400M0 160H400'/%3E%3Cellipse vector-effect='non-scaling-stroke' cx='200' cy='100' rx='60' ry='100'/%3E%3Cellipse vector-effect='non-scaling-stroke' cx='200' cy='100' rx='120' ry='100'/%3E%3Cellipse vector-effect='non-scaling-stroke' cx='200' cy='100' rx='180' ry='100'/%3E%3Cellipse vector-effect='non-scaling-stroke' cx='200' cy='100' rx='240' ry='100'/%3E%3C/g%3E%3C/svg%3E");background-size:100% 100%,100% 100%}
@@ -283,6 +293,9 @@ legend{font-weight:800;margin-bottom:8px;padding:0}
   .top{padding:8px 16px}
   .brand{font-size:22px}
   .cat{order:3;flex-basis:100%;justify-content:flex-start}
+  .langs{order:1;margin-left:auto}
+  .lang{width:42px}
+  .top-actions{order:2}
   .round{display:none}
   .game{padding:12px 12px 0;gap:10px;scroll-padding-bottom:190px;grid-template-rows:auto max-content auto}
   .rc small{display:none}
@@ -327,6 +340,7 @@ legend .muted{font-weight:700;margin-left:6px}
 .wlabel span{font-size:13px;font-weight:700;color:var(--muted);line-height:1.2}
 .wheel.side .wlabel{max-width:none;width:calc(var(--ws) + 20px)}
 .catchip .cname2{min-width:0;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
+:root:not([lang="de"]) .catchip .cname2{-webkit-hyphens:manual;hyphens:manual} /* pt/en: an Leerzeichen umbrechen statt mitten im Wort */
 
 .catchip .hard{display:block;font-size:11px;font-weight:800;color:#8a5a00;letter-spacing:.02em;text-transform:uppercase}
 .rows.narrow .band{font-size:0;padding:0;width:7px}
@@ -335,7 +349,14 @@ legend .muted{font-weight:700;margin-left:6px}
   .game{display:flex;flex-direction:column}
   .game>*{flex:none}
 }
-@media (max-width:1100px) and (min-width:601px){.cat .r1{display:none}}
+@media (max-width:1100px) and (min-width:601px){
+  .cat .r1{display:none}
+  /* Platz für die Sprachflaggen: Kopfzeile etwas enger */
+  .top{column-gap:12px}
+  .top-actions{gap:6px}
+  .top-actions .ghost{padding:0 10px}
+  .cat{min-width:140px}
+}
 
 /* online: beitreten, Raum, Figuren */
 .join{border:2px solid var(--line);border-radius:16px;background:#fff;padding:12px 14px;margin:0;width:100%;max-width:none;box-sizing:border-box}

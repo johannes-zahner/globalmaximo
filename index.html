@@ -27,11 +27,16 @@
     <div class="cat" id="cat"></div>
     <div class="top-actions" id="topActions" hidden>
       <span class="round" id="roundLabel"></span>
-      <button type="button" class="ghost room-b" id="btnRoom" hidden>Raum</button>
+      <button type="button" class="ghost room-b" id="btnRoom" hidden></button>
       <button type="button" class="ghost" id="btnView" aria-pressed="false">Weltkarte</button>
-      <button type="button" class="ghost" id="btnRules">Regeln</button>
+      <button type="button" class="ghost" id="btnRules" data-i18n="top.rules">Regeln</button>
       <button type="button" class="ghost" id="btnNew">Neues Spiel</button>
     </div>
+    <nav class="langs" id="langs" aria-label="Sprache" data-i18n-attr="aria-label:aria.lang">
+      <button type="button" class="lang" data-lang="de" lang="de" aria-label="Deutsch" title="Deutsch"><img src="flags/de.svg" alt="" draggable="false"></button>
+      <button type="button" class="lang" data-lang="pt" lang="pt-BR" aria-label="Português (Brasil)" title="Português (Brasil)"><img src="flags/br.svg" alt="" draggable="false"></button>
+      <button type="button" class="lang" data-lang="en" lang="en" aria-label="English" title="English"><img src="flags/eic.svg" alt="" draggable="false"></button>
+    </nav>
   </header>
 
   <section id="setup" class="setup" hidden aria-labelledby="setupTitle">
@@ -39,46 +44,46 @@
       <div class="box-text">
         <h1 id="setupTitle">Globalmaximo</h1>
         <fieldset class="field">
-          <legend>Wer spielt mit? <span class="muted" id="countNote"></span></legend>
+          <legend><span data-i18n="setup.who">Wer spielt mit?</span> <span class="muted" id="countNote"></span></legend>
           <div class="names" id="names"></div>
           <div class="add-row" id="addRow">
-            <button type="button" class="btn add" id="addHuman"><span aria-hidden="true">+</span> Spieler</button>
-            <button type="button" class="btn add" id="addCpu"><span aria-hidden="true">+</span> Computer</button>
+            <button type="button" class="btn add" id="addHuman"><span aria-hidden="true">+</span> <span data-i18n="setup.addHuman">Spieler</span></button>
+            <button type="button" class="btn add" id="addCpu"><span aria-hidden="true">+</span> <span data-i18n="setup.addCpu">Computer</span></button>
           </div>
-          <p class="muted fine names-tip">Computer: leicht (wie ein Kind), mittel (wie ein Erwachsener) oder schwer (für Geografie-Fans).</p>
+          <p class="muted fine names-tip" data-i18n="setup.cpuTip">Computer: leicht (wie ein Kind), mittel (wie ein Erwachsener) oder schwer (für Geografie-Fans).</p>
         </fieldset>
         <fieldset class="field">
-          <legend>Mit welchen Kategorien spielt ihr? <span class="muted" id="catCount"></span> <button type="button" class="linkbtn" id="catAll">Alle wählen</button></legend>
-          <div class="catgrid" id="catPick" role="group" aria-label="Kategorien wählen"></div>
-          <p class="muted fine">Auf dem Spielplan dreht sich ein Rad mit diesen Kategorien jede Runde ein Feld weiter.</p>
+          <legend><span data-i18n="setup.cats">Mit welchen Kategorien spielt ihr?</span> <span class="muted" id="catCount"></span> <button type="button" class="linkbtn" id="catAll">Alle wählen</button></legend>
+          <div class="catgrid" id="catPick" role="group" aria-label="Kategorien wählen" data-i18n-attr="aria-label:aria.cats"></div>
+          <p class="muted fine" data-i18n="setup.wheel">Auf dem Spielplan dreht sich ein Rad mit diesen Kategorien jede Runde ein Feld weiter.</p>
         </fieldset>
         <fieldset class="field">
-          <legend>Karten pro Runde</legend>
-          <div class="seg-row"><div class="seg" id="cardSeg" role="radiogroup" aria-label="Karten pro Runde"></div><span class="muted" id="cardNote"></span></div>
+          <legend data-i18n="setup.cards">Karten pro Runde</legend>
+          <div class="seg-row"><div class="seg" id="cardSeg" role="radiogroup" aria-label="Karten pro Runde" data-i18n-attr="aria-label:aria.cards"></div><span class="muted" id="cardNote"></span></div>
         </fieldset>
         <fieldset class="field">
-          <legend>Länder</legend>
-          <div class="seg-row"><div class="seg wide" id="scopeSeg" role="radiogroup" aria-label="Länder"></div><span class="muted" id="scopeNote"></span></div>
+          <legend data-i18n="setup.scope">Länder</legend>
+          <div class="seg-row"><div class="seg wide" id="scopeSeg" role="radiogroup" aria-label="Länder" data-i18n-attr="aria-label:aria.scope"></div><span class="muted" id="scopeNote"></span></div>
         </fieldset>
         <fieldset class="field">
-          <legend>Hürden</legend>
+          <legend data-i18n="setup.hurdles">Hürden</legend>
           <div class="seg-row"><div class="hm-wrap" id="modeSeg"></div><span class="muted" id="modeNote"></span></div>
         </fieldset>
         <div class="setup-actions">
           <button type="button" class="btn big" id="btnResume" hidden>Weiterspielen</button>
           <button type="button" class="btn big" id="btnRejoin" hidden>Zurück in Raum</button>
-          <button type="button" class="btn primary big" id="btnStart">Auf diesem Gerät spielen</button>
-          <button type="button" class="btn big" id="btnOnline">Online-Spiel starten</button>
-          <button type="button" class="btn big" id="btnJoinOpen" aria-expanded="false" aria-controls="joinForm">Online-Spiel beitreten</button>
+          <button type="button" class="btn primary big" id="btnStart" data-i18n="setup.start">Auf diesem Gerät spielen</button>
+          <button type="button" class="btn big" id="btnOnline" data-i18n="setup.online">Online-Spiel starten</button>
+          <button type="button" class="btn big" id="btnJoinOpen" aria-expanded="false" aria-controls="joinForm" data-i18n="setup.join">Online-Spiel beitreten</button>
           <span class="muted" id="poolInfo"></span>
         </div>
         <form class="join" id="joinForm" autocomplete="off" hidden>
-          <div class="join-t"><b>Raum-Code</b> vom Gastgeber eingeben:</div>
+          <div class="join-t" data-i18n-html="join.text"><b>Raum-Code</b> vom Gastgeber eingeben:</div>
           <div class="join-row">
-            <label class="sr-only" for="joinCode">Raum-Code</label>
-            <input id="joinCode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="K7MX" aria-label="Raum-Code">
-            <button type="submit" class="btn primary" id="btnJoin">Mitspielen</button>
-            <button type="button" class="btn" id="btnJoinCancel">Abbrechen</button>
+            <label class="sr-only" for="joinCode" data-i18n="aria.code">Raum-Code</label>
+            <input id="joinCode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="K7MX" aria-label="Raum-Code" data-i18n-attr="aria-label:aria.code">
+            <button type="submit" class="btn primary" id="btnJoin" data-i18n="join.go">Mitspielen</button>
+            <button type="button" class="btn" id="btnJoinCancel" data-i18n="cancel">Abbrechen</button>
           </div>
           <p class="muted fine" id="joinNote" role="status" hidden></p>
         </form>
@@ -88,11 +93,11 @@
   </section>
 
   <main id="game" class="game" hidden>
-    <ol class="players" id="players" aria-label="Spielstand"></ol>
+    <ol class="players" id="players" aria-label="Spielstand" data-i18n-attr="aria-label:aria.score"></ol>
     <div class="table" id="table">
-      <div class="board" id="board"><div class="bsvg" id="bsvg"></div><div class="inside" id="inside"><div class="wheel" id="wheel" role="img"></div><div class="cards" id="cards"></div></div><div class="pieces" id="pieces"></div><div class="zoom bzoom" id="bzoom" hidden><button type="button" class="btn" data-bz="in" aria-label="Weltkarte vergrößern">+</button><button type="button" class="btn" data-bz="out" aria-label="Weltkarte verkleinern">−</button><button type="button" class="btn" data-bz="all">Welt</button></div></div>
+      <div class="board" id="board"><div class="bsvg" id="bsvg"></div><div class="inside" id="inside"><div class="wheel" id="wheel" role="img"></div><div class="cards" id="cards"></div></div><div class="pieces" id="pieces"></div><div class="zoom bzoom" id="bzoom" hidden><button type="button" class="btn" data-bz="in" aria-label="Weltkarte vergrößern" data-i18n-attr="aria-label:aria.zoomIn">+</button><button type="button" class="btn" data-bz="out" aria-label="Weltkarte verkleinern" data-i18n-attr="aria-label:aria.zoomOut">−</button><button type="button" class="btn" data-bz="all" data-i18n="zoom.world">Welt</button></div></div>
     </div>
-    <section class="tray" id="tray" aria-label="Aktionen"></section>
+    <section class="tray" id="tray" aria-label="Aktionen" data-i18n-attr="aria-label:aria.actions"></section>
   </main>
 </div>
 
@@ -104,49 +109,49 @@
 
 <div class="overlay" id="rules" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
-    <h2 id="rulesTitle">So wird gespielt</h2>
+    <h2 id="rulesTitle" data-i18n="rules.title">So wird gespielt</h2>
     <ol class="rules">
-      <li><b>Fünf (oder vier) Länder</b> werden zufällig gezogen. Das <b>Kategorien-Rad</b> auf dem Spielplan zeigt, worum es diese Runde geht (zum Beispiel Einwohner oder höchster Berg); jede Runde dreht es sich ein Feld weiter. Gesucht ist die Reihenfolge der Länder: <b>Rang 1</b> hat den höchsten Wert, der letzte Rang den niedrigsten.</li>
-      <li><b>Reihum</b> wählt jeder ein noch freies Land und legt ein Zahlenplättchen darauf. Ein Land kann nur einer belegen, dieselbe Zahl dürfen mehrere legen.</li>
-      <li>Hat der letzte Spieler getippt, werden die Karten <b>umgedreht und sortiert</b>.</li>
-      <li><b>Genau richtig:</b> 2 Felder vor. <b>Einen Rang daneben:</b> 1 Feld. Sonst bleibt man stehen.</li>
-      <li>Jede Runde beginnt der nächste Spieler.</li>
-      <li><b>Hürden</b> liegen zwischen Feld 2 und 3, 4 und 5 und so weiter. Wer dorthin kommt, bleibt davor stehen und bekommt eine neue Karte. Die Reihenfolge ist fest: 1. Hürde Land finden, 2. Hürde Hauptstadt, 3. Hürde Land finden und so weiter.
+      <li data-i18n-html="rules.1"><b>Fünf (oder vier) Länder</b> werden zufällig gezogen. Das <b>Kategorien-Rad</b> auf dem Spielplan zeigt, worum es diese Runde geht (zum Beispiel Einwohner oder höchster Berg); jede Runde dreht es sich ein Feld weiter. Gesucht ist die Reihenfolge der Länder: <b>Rang 1</b> hat den höchsten Wert, der letzte Rang den niedrigsten.</li>
+      <li data-i18n-html="rules.2"><b>Reihum</b> wählt jeder ein noch freies Land und legt ein Zahlenplättchen darauf. Ein Land kann nur einer belegen, dieselbe Zahl dürfen mehrere legen.</li>
+      <li data-i18n-html="rules.3">Hat der letzte Spieler getippt, werden die Karten <b>umgedreht und sortiert</b>.</li>
+      <li data-i18n-html="rules.4"><b>Genau richtig:</b> 2 Felder vor. <b>Einen Rang daneben:</b> 1 Feld. Sonst bleibt man stehen.</li>
+      <li data-i18n-html="rules.5">Jede Runde beginnt der nächste Spieler.</li>
+      <li data-i18n-html="rules.6"><b>Hürden</b> liegen zwischen Feld 2 und 3, 4 und 5 und so weiter. Wer dorthin kommt, bleibt davor stehen und bekommt eine neue Karte. Die Reihenfolge ist fest: 1. Hürde Land finden, 2. Hürde Hauptstadt, 3. Hürde Land finden und so weiter.
         <span class="rule-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.3" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M14.7 14.7 20.6 20.6" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg><b>Lupe:</b> das Land auf der Weltkarte finden und seine Nummer antippen.</span>
         <span class="rule-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 20.8h22V22.5H1zM2 13h3.2v7.8H2zM5.9 7.2h2.9v13.6H5.9zM6.8 7.2l.55-3.6.55 3.6zM9.6 15h4.8v5.8H9.6zM10.2 12.6h3.6V15h-3.6zM10 12.6a2 2 0 0 1 4 0zM11.75 8.3h.5v2.4h-.5zM15.2 10h3.1v10.8h-3.1zM18.9 14.2h3.1v6.6h-3.1z"/></svg><b>Skyline:</b> die Hauptstadt eintippen.</span>
         In der <b>einfachen Version</b> sind alle Hürden „Land finden“.
         Richtig: die restlichen Schritte gehen. Falsch: vor der Hürde stehen bleiben und nächste Runde neu versuchen. Bei Streit entscheidet der Tisch.<br>
         Variante <b>Hürden explodieren</b> (Startbildschirm): Wer eine Hürde als Erster schafft, sprengt sie weg. Wer in dieser Runde noch davor wartet, zieht ohne Frage weiter; danach kommen alle frei vorbei. Wer an der Hürde schon falsch geantwortet hat, zieht erst nächste Runde weiter.</li>
-      <li><b>Ziel</b> ist Feld 30. Man muss es nicht genau treffen. Kommen mehrere in derselben Runde an, gewinnen sie gemeinsam.</li>
-      <li>Der Balken auf der Rückseite zeigt den Wert auf einer Skala über alle Länder, der Strich markiert Deutschland zum Vergleich.</li>
-      <li>Die Karten liegen mitten auf dem Spielplan. Mit <b>Weltkarte</b> oben blendet man sie kurz aus.</li>
+      <li data-i18n-html="rules.7"><b>Ziel</b> ist Feld 30. Man muss es nicht genau treffen. Kommen mehrere in derselben Runde an, gewinnen sie gemeinsam.</li>
+      <li data-i18n-html="rules.8">Der Balken auf der Rückseite zeigt den Wert auf einer Skala über alle Länder, der Strich markiert Deutschland zum Vergleich.</li>
+      <li data-i18n-html="rules.9">Die Karten liegen mitten auf dem Spielplan. Mit <b>Weltkarte</b> oben blendet man sie kurz aus.</li>
     </ol>
-    <p class="muted">Testversion: 196 Länder (alle UNO-Staaten, dazu Kosovo, Taiwan und Palästina), alle mit einer Nummer auf der Karte, 12 Kategorien. Auf dem Startbildschirm wählt man die 156 bekannteren Länder (ab 3 Mio. Einwohner, in Europa oder mit mindestens 2 Mio. Touristen im Jahr) oder alle 196.</p>
-    <div class="dialog-actions"><button type="button" class="btn primary" data-close>Verstanden</button></div>
+    <p class="muted" data-i18n="rules.note">Testversion: 196 Länder (alle UNO-Staaten, dazu Kosovo, Taiwan und Palästina), alle mit einer Nummer auf der Karte, 12 Kategorien. Auf dem Startbildschirm wählt man die 156 bekannteren Länder (ab 3 Mio. Einwohner, in Europa oder mit mindestens 2 Mio. Touristen im Jahr) oder alle 196.</p>
+    <div class="dialog-actions"><button type="button" class="btn primary" data-close data-i18n="rules.ok">Verstanden</button></div>
   </div>
 </div>
 
 <div class="overlay" id="room" hidden>
   <div class="dialog small" role="dialog" aria-modal="true" aria-labelledby="roomTitle">
-    <h2 id="roomTitle">Online-Spiel</h2>
-    <p class="roomcode"><span>Raum-Code</span><b id="roomCode"></b></p>
-    <p class="muted">Wer noch fehlt: <b>Einladung teilen</b> oder den Code durchsagen. Mitspielen geht über <b id="roomUrl"></b> oder auf dem Startbildschirm mit dem Code.</p>
-    <h3 class="seats-t">Welche Figur spielst du?</h3>
-    <div class="seats" id="seats" role="group" aria-label="Figuren"></div>
-    <p class="muted fine">Tippe deine Figur an und trag deinen Namen ein. Teilt ihr euch ein Gerät, wählt mehrere Figuren. Für eine Figur ohne Gerät darf jeder tippen.</p>
-    <div class="dialog-actions"><button type="button" class="btn" id="btnShare">Einladung teilen</button><button type="button" class="btn primary" id="roomDone" data-close>Fertig</button></div>
+    <h2 id="roomTitle" data-i18n="room.title">Online-Spiel</h2>
+    <p class="roomcode"><span data-i18n="room.code">Raum-Code</span><b id="roomCode"></b></p>
+    <p class="muted" data-i18n-html="room.help">Wer noch fehlt: <b>Einladung teilen</b> oder den Code durchsagen. Mitspielen geht über <b id="roomUrl"></b> oder auf dem Startbildschirm mit dem Code.</p>
+    <h3 class="seats-t" data-i18n="room.which">Welche Figur spielst du?</h3>
+    <div class="seats" id="seats" role="group" aria-label="Figuren" data-i18n-attr="aria-label:aria.pieces"></div>
+    <p class="muted fine" data-i18n="room.fine">Tippe deine Figur an und trag deinen Namen ein. Teilt ihr euch ein Gerät, wählt mehrere Figuren. Für eine Figur ohne Gerät darf jeder tippen.</p>
+    <div class="dialog-actions"><button type="button" class="btn" id="btnShare" data-i18n="room.share">Einladung teilen</button><button type="button" class="btn primary" id="roomDone" data-close>Fertig</button></div>
   </div>
 </div>
 
 <div class="toast" id="toast" role="status" hidden></div>
-<div class="netbanner" id="netBanner" role="alert" hidden>Verbindung unterbrochen – wird wiederhergestellt …</div>
+<div class="netbanner" id="netBanner" role="alert" hidden data-i18n="net.banner">Verbindung unterbrochen – wird wiederhergestellt …</div>
 
 <div class="overlay" id="confirmNew" hidden>
   <div class="dialog small" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
     <h2 id="confirmTitle">Neues Spiel beginnen?</h2>
     <p id="confirmText">Das laufende Spiel wird beendet, der Punktestand geht verloren.</p>
     <div class="dialog-actions">
-      <button type="button" class="btn" data-close>Abbrechen</button>
+      <button type="button" class="btn" data-close data-i18n="cancel">Abbrechen</button>
       <button type="button" class="btn primary" id="btnConfirmNew">Neues Spiel</button>
     </div>
   </div>
@@ -155,6 +160,7 @@
 <script src="js/firebase-config.js"></script>
 <script src="js/online.js"></script>
 <script src="js/data.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/map.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/app.js"></script>
