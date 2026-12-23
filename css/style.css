@@ -463,7 +463,7 @@ legend .muted{font-weight:700;margin-left:6px}
 @media (min-width:601px){.slider-lbl{font-size:15px}}
 .hm-wrap{flex:1 1 100%;min-width:0}
 /* Drei-Knöpfe-Setup und Beitreten-Formular */
-.setup-actions{display:flex;flex-direction:column;gap:10px;align-items:stretch;max-width:560px}
+.setup-actions{display:flex;flex-direction:column;gap:10px;align-items:stretch;max-width:560px;z-index:3}
 .setup-actions .btn.big{min-height:60px;font-size:20px}
 .setup-actions #poolInfo{align-self:flex-end}
 #joinForm{margin-top:10px;max-width:560px}
