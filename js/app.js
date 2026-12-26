@@ -28,6 +28,8 @@
   const REF_ISO = 'DE'; // Vergleichsmarke auf dem Wertbalken
   const FAN = ['JP', 'BR', 'DE', 'KE', 'AU'];
   const PLANNED = DATA.countries.filter((c) => c.plan != null).sort((a, b) => a.plan - b.plan);
+  /* Handy im Querformat: eigene Aufteilung (gleiche Bedingung wie der Block in css/style.css) */
+  const QUER = matchMedia('(orientation:landscape) and (min-width:480px) and (max-width:1000px) and (max-height:500px)');
   const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (id) => document.getElementById(id);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,14 +53,14 @@
   const freshDraft = () => ({ count: 3, names: ['', '', '', '', ''], cpu: ['', '', '', '', ''], cards: 5, categories: ALL_CATS.slice(), easy: false, explode: false, scope: 'main' });
 
   // peek: Karten kurz ausblenden, um die Weltkarte zu sehen · anim: Figuren laufen gerade
-  const S = { sharedUntil: 0, sharedT: 0, cpuActing: false, cpuT: 0, cpuKey: null, cpuPlan: null, online: null, localGame: null, rejoin: null, connecting: false, toastT: 0, moving: null, anim: false, peek: false, screen: 'setup', draft: freshDraft(), game: null, sel: null, busy: false, gen: 0, lockUntil: 0, shown: null, quiz: null, layout: null };
+  const S = { sharedUntil: 0, sharedT: 0, cpuActing: false, cpuT: 0, cpuKey: null, cpuPlan: null, online: null, localGame: null, rejoin: null, connecting: false, toastT: 0, moving: null, results: false, anim: false, peek: false, screen: 'setup', draft: freshDraft(), game: null, sel: null, busy: false, gen: 0, lockUntil: 0, shown: null, quiz: null, layout: null };
 
   /* ---------- Speichern ---------- */
   /* Online liegt der Spielstand in Firebase; lokal merkt sich das Gerät nur den Raum-Code.
      Ein laufendes Spiel auf diesem Gerät (S.localGame) bleibt dabei erhalten. */
   const snapshot = () => (S.online
     ? { draft: S.draft, game: S.localGame, screen: 'setup', quiz: null, online: { code: S.online.code } }
-    : { draft: S.draft, game: S.game, screen: S.screen, quiz: S.quiz && S.quiz.step === 'result' ? S.quiz : null, online: S.rejoin ? { code: S.rejoin } : null });
+    : { draft: S.draft, game: S.game, screen: S.screen, results: !!(S.results && S.shown), quiz: S.quiz && S.quiz.step === 'result' ? S.quiz : null, online: S.rejoin ? { code: S.rejoin } : null });
   function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch (e) { /* privat / voll */ } }
   function load() { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }
   function cleanDraft(d) {
@@ -129,7 +131,7 @@
     if (v >= 1e6) return [nf(v >= 1e8 ? 0 : v >= 1e7 ? 1 : 2).format(v / 1e6), t('num.mio')];
     return [nf(Math.min(c.decimals || 0, v < 10 ? 2 : v < 100 ? 1 : 0)).format(v), ''];
   }
-  const valueHtml = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n}<small>${big ? big + ' ' : ''}${esc(I.catUnit(c))}</small>`; };
+  const valueHtml = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n}<small>${big ? big + ' ' : ''}<span class="un">${esc(I.catUnit(c))}</span></small>`; };
   const valueText = (v, c = cat()) => { const [n, big] = numParts(v, c); return `${n} ${big ? big + ' ' : ''}${I.catUnit(c)}`; };
   const player = (id) => S.game.players[id];
   /* Anzeigename: vorgegebene Farbnamen („Rot“, „CPU Rot“) folgen der Sprache, selbst getippte Namen nicht */
@@ -262,7 +264,7 @@
   }
 
   /* Karten liegen im Innenfeld des Spielplans, solange getippt wird und das Ergebnis zu sehen ist. */
-  const cardsOn = () => !S.peek && (S.game.round.phase === 'guessing' || S.results);
+  const cardsOn = () => !S.peek && (S.game.round.phase === 'guessing' || !!S.results);
 
   function renderHeader() {
     const c = cat();
@@ -389,6 +391,7 @@
      Im Innenfeld liegt die farbige Weltkarte; darauf werden die Karten ausgelegt.
      Die kurze Seite ist immer 630 Einheiten lang, die lange passt sich dem freien Platz an. */
   const BOARD_SHORT = 630;
+  const BOARD_SHORT_LAND = 400; // Handy quer: weniger Einheiten, dafür größere Felder und Zahlen
   function boardGeom(W, H) {
     const m = 36;
     const w = W - 2 * m, h = H - 2 * m;
@@ -427,7 +430,7 @@
     const inner = { x: inset, y: inset, w: W - 2 * inset, h: H - 2 * inset };
     const ms = Math.min(inner.w / MAP.w, inner.h / MAP.h);
     const map = { s: ms, w: MAP.w * ms, h: MAP.h * ms };
-    map.x = inner.x + (inner.w - map.w) / 2; map.y = inner.y + (inner.h - map.h) / 2;
+    map.x = inner.x + (inner.w - map.w) / 2; map.y = S.land ? inner.y : inner.y + (inner.h - map.h) / 2; // Handy quer: darunter Platz für Rad und Zoomknöpfe
     return { W, H, m, r, rc, slots, hs, map, inner };
   }
 
@@ -455,8 +458,9 @@
         <svg class="mapbox" x="${G.map.x.toFixed(1)}" y="${G.map.y.toFixed(1)}" width="${G.map.w.toFixed(1)}" height="${G.map.h.toFixed(1)}" viewBox="0 0 ${MAP.w} ${MAP.h}"><g class="land">${LAND}</g></svg>
         ${fields}${bars}</svg>`;
       const bz = $('bzoom');
-      bz.style.left = `calc(${(G.map.x + G.map.w).toFixed(1)} * var(--u) - 8px)`;
-      bz.style.top = `calc(${(G.map.y + G.map.h).toFixed(1)} * var(--u) - 8px)`;
+      const [bx, by, off] = S.land ? [G.inner.x + G.inner.w, G.inner.y + G.inner.h, 6] : [G.map.x + G.map.w, G.map.y + G.map.h, 8]; // unten rechts auf der Karte
+      bz.style.left = `calc(${bx.toFixed(1)} * var(--u) - ${off}px)`;
+      bz.style.top = `calc(${by.toFixed(1)} * var(--u) - ${off}px)`;
     }
     const bid = `${g.wheelStart}|${g.options.categories.join()}|${g.players.map((p) => p.name).join()}`;
     if (S.bviewId !== bid) { S.bview = null; S.bviewId = bid; } // neues Spiel: Weltkarte wieder ganz
@@ -585,11 +589,14 @@
       const grp = groups[f];
       const k = grp.indexOf(id);
       const ang = (k / grp.length) * Math.PI * 2 - Math.PI / 2;
-      const rad = grp.length > 1 ? G.r * (grp.length > 2 ? 0.62 : 0.5) : 0;
+      const big = S.land ? 1.35 : 1; // Handy quer: Figuren größer als die kleinen Felder
+      const rad = grp.length > 1 ? G.r * big * (grp.length > 2 ? 0.62 : 0.5) : 0;
       const [x, y] = G.slots[f];
       el.style.left = `${((x + Math.cos(ang) * rad) / G.W) * 100}%`;
       el.style.top = `${((y + Math.sin(ang) * rad) / G.H) * 100}%`;
-      el.style.width = el.style.height = `calc(var(--u) * ${(G.r * (grp.length > 2 ? 1.05 : 1.35)).toFixed(1)})`;
+      const size = G.r * big * (grp.length > 2 ? 1.05 : 1.35);
+      el.style.width = el.style.height = `calc(var(--u) * ${size.toFixed(1)})`;
+      el.style.fontSize = `calc(var(--u) * ${(size * 0.55).toFixed(1)})`; // Symbol passt immer in die Figur
     });
   }
 
@@ -602,7 +609,8 @@
     const cs = getComputedStyle(game);
     const gap = parseFloat(cs.rowGap) || 12;
     const availW = $('table').clientWidth;
-    const phone = window.innerWidth <= 600; // Handy: hochkant in voller Breite, dafür scrollen
+    const land = QUER.matches; // Handy quer: Plan links, Leiste rechts daneben, kein Scrollen
+    const phone = window.innerWidth <= 600 && !land; // Handy: hochkant in voller Breite, dafür scrollen
     // Platz für die höchste Leiste dieses Spiels freihalten, damit der Plan zwischen den Phasen nicht springt
     const vp = `${window.innerWidth}x${window.innerHeight}`;
     if (S.trayKey !== vp) { S.trayKey = vp; S.trayH = 0; S.playersH = 0; }
@@ -610,14 +618,15 @@
     S.playersH = Math.max(S.playersH || 0, $('players').offsetHeight);
     let availH = game.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - S.playersH - S.trayH - 2 * gap;
     if (phone) availH = availW * 1.1;
-    availH = Math.max(240, availH);
+    availH = land ? Math.max(120, $('table').clientHeight) : Math.max(240, availH);
     const ar = Math.min(2.2, Math.max(0.74, availW / availH));
-    const short = BOARD_SHORT;
+    const short = land ? BOARD_SHORT_LAND : BOARD_SHORT;
     S.phone = phone;
+    S.land = land;
     let G = S.layout && S.layout.short === short && Math.abs(S.layout.ar - ar) / ar < 0.08 ? S.layout.G : null;
     if (!G) G = ar >= 1 ? boardGeom(Math.round(short * ar), short) : boardGeom(short, Math.round(short / ar));
     if (!S.layout || S.layout.G !== G) S.layout = { ar, G, short };
-    const s = Math.max(0.3, Math.min(availW / G.W, availH / G.H));
+    const s = Math.max(land ? 0.2 : 0.3, Math.min(availW / G.W, availH / G.H));
     el.style.width = `${Math.floor(G.W * s)}px`;
     el.style.height = `${Math.floor(G.H * s)}px`;
     el.style.setProperty('--u', `${s}px`);
@@ -671,8 +680,8 @@
     inside.style.height = `${(G.inner.h / G.H) * 100}%`;
     const iw0 = G.inner.w * s, ih0 = G.inner.h * s;
     // Kategorien-Rad: im Querformat links neben den Karten, sonst darüber
-    const side = iw0 / ih0 > 1.6;
-    const wsz = Math.round(side ? Math.min(ih0 * 0.5, iw0 * 0.14, 160) : Math.max(96, Math.min(iw0 * 0.3, ih0 * 0.22, 150)));
+    const side = S.land || iw0 / ih0 > 1.6;
+    const wsz = Math.round(S.land ? Math.max(40, Math.min(72, ih0 - G.map.h * s)) : side ? Math.min(ih0 * 0.5, iw0 * 0.14, 160) : Math.max(96, Math.min(iw0 * 0.3, ih0 * 0.22, 150)));
     const wheel = $('wheel');
     wheel.classList.toggle('side', side);
     wheel.style.setProperty('--ws', `${wsz}px`);
@@ -680,23 +689,32 @@
     inside.style.paddingLeft = side ? `${wpad}px` : '0';
     inside.style.paddingTop = side ? '0' : `${wpad}px`;
     const iw = side ? iw0 - wpad : iw0, ih = side ? ih0 : ih0 - wpad;
-    const gap = Math.round(Math.max(8, Math.min(18, iw * 0.016)));
+    let gap = Math.round(Math.max(8, Math.min(18, iw * 0.016)));
     const cw = Math.floor(Math.min((iw - (n - 1) * gap) / n, ((ih - 62) * 5) / 7, 230));
     let mode = 'grid';
     let rh = 0;
-    if (cw < 118) {
+    if (S.land) {
+      // Handy quer: Karten als Zeilen über der ganzen linken Fläche, der Plan ist solange verdeckt
+      mode = 'cover';
+    } else if (cw < 118) {
       rh = Math.floor(Math.min(112, (ih - (n - 1) * gap) / n));
       // auf dem iPad bleiben die Karten immer auf dem Plan; nur auf kleinen Handys darunter
       mode = !S.phone || (rh >= 48 && iw >= 300) ? 'rows' : 'below';
       if (mode === 'rows') rh = Math.max(rh, 38);
       if (mode === 'below') rh = 62;
     }
-    const host = mode === 'below' ? $('table') : inside;
+    const host = mode === 'below' || mode === 'cover' ? $('table') : inside;
     if (wrap.parentNode !== host) host.appendChild(wrap);
     $('table').classList.toggle('below', mode === 'below');
+    $('table').classList.toggle('cover', mode === 'cover' && cardsOn());
     $('board').classList.toggle('cards-in', mode !== 'below');
     wrap.classList.toggle('rows', mode !== 'grid');
-    const rowW = mode === 'below' ? Math.min($('table').clientWidth, 760) : Math.min(iw, 760);
+    if (mode === 'cover') {
+      const th = $('table').clientHeight;
+      gap = th < 230 ? 4 : 6;
+      rh = Math.max(30, Math.min(72, Math.floor((th - (n - 1) * gap) / n)));
+    }
+    const rowW = mode === 'cover' ? $('table').clientWidth : mode === 'below' ? Math.min($('table').clientWidth, 760) : Math.min(iw, 760);
     wrap.classList.toggle('narrow', mode !== 'grid' && rowW < 400);
     wrap.style.setProperty('--iw', `${Math.floor(rowW)}px`);
     wrap.style.setProperty('--n', n);
@@ -706,7 +724,7 @@
       wrap.style.width = `${n * cw + (n - 1) * gap}px`;
     } else {
       wrap.style.setProperty('--rh', `${rh}px`);
-      wrap.style.width = mode === 'below' ? '' : `${Math.floor(Math.min(iw, 760))}px`;
+      wrap.style.width = mode === 'below' || mode === 'cover' ? '' : `${Math.floor(Math.min(iw, 760))}px`;
     }
   }
 
@@ -717,6 +735,7 @@
     const g = S.game;
     S.results = false;
     S.peek = false;
+    if (!S.online) save();
     if (!motion()) { S.shown = null; lock(); renderGame(); announceBoard(); focusTray(); return; }
     S.busy = true;
     S.anim = true;
@@ -784,7 +803,7 @@
         const p = player(x.player);
         const word = t(`res.${x.points}`);
         // kurz halten: Land und Wert stehen schon auf den Karten
-        return `<div class="rc" style="${pvars(p.color)}" aria-label="${esc(t('res.aria', { name: nameOf(p), country: cName(x.iso), rank: x.rank, actual: x.actual, word }))}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><b aria-hidden="true">${esc(nameOf(p))}</b><span class="verdict p${x.points}" aria-hidden="true">${word} ${x.points ? '+' + x.points : '0'}</span></div>`;
+        return `<div class="rc" style="${pvars(p.color)}" aria-label="${esc(t('res.aria', { name: nameOf(p), country: cName(x.iso), rank: x.rank, actual: x.actual, word }))}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><b aria-hidden="true">${esc(nameOf(p))}</b><span class="verdict p${x.points}" aria-hidden="true"><span class="vw">${word} </span>${x.points ? '+' + x.points : '0'}</span></div>`;
       }).join('');
       const note = ref ? `<p class="refnote"><span class="refmark" aria-hidden="true"></span>${esc(t('res.ref', { country: cName(REF_ISO), value: valueText(ref, c) }))}</p>` : '';
       const btn = `<button type="button" class="btn primary big" id="btnToBoard">${S.shown ? t('btn.move') : t('btn.continue')}</button>`;
@@ -838,7 +857,7 @@
     const h = L.openHurdle(g);
     if (h) {
       const p = player(h.player);
-      const what = h.type === 'map' ? t('hurdle.whatMap') : t('hurdle.whatCap');
+      const what = QUER.matches ? '' : h.type === 'map' ? t('hurdle.whatMap') : t('hurdle.whatCap');
       const after = g.round.hurdles.filter((x) => x.correct === null && x !== h).map((x) => pName(x.player));
       return `<div class="turn" style="${pvars(p.color)}"><span class="tok" aria-hidden="true">${pal(p.color).sym}</span><div><div class="who-t">${t('hurdle.head', { name: esc(nameOf(p)), icon: icon(h.type, 'inl'), type: HURDLE[h.type] })}</div><div class="hint">${t('hurdle.hint', { what, n: h.remaining })}${after.length ? esc(t('hurdle.after', { names: after.join(', ') })) : ''}</div></div></div>
         <div class="acts"><button type="button" class="btn primary big" id="btnAsk">${t('btn.ask')}</button></div>`;
@@ -867,6 +886,7 @@
     const h = q.step === 'ask' ? L.openHurdle(g) : q.hurdle;
     const p = player(h.player);
     const c = BY[h.iso];
+    box.classList.toggle('qm', h.type === 'map');
     // online antwortet nur das Gerät der Figur (Figur ohne Gerät: wer die Frage geöffnet hat), die anderen schauen live zu
     const mine = canAct(h.player) && (!S.online || !!seatOf(h.player) || !q.opener || q.opener === S.online.me);
     q.mine = mine;
@@ -902,13 +922,13 @@
       box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>${t('q.number')}</span><input id="qNum" type="text" disabled value="${q.sel || ''}"></label>${watch}</div>`;
       initMapZoom();
     } else if (q.step === 'ask') {
-      box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>${t('q.number')}</span><input id="qNum" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="${q.sel || ''}" aria-describedby="qHint"></label><span class="qhint" id="qHint">${t('q.mapHint')}</span><span class="qbtns"><button type="button" class="btn" id="qSkip">${t('q.skip')}</button><button type="button" class="btn primary big" id="qSubmit" ${q.sel ? '' : 'disabled'}>${t('q.submit')}</button></span></div>`;
+      box.innerHTML = `${head}${mapUi}<div class="dialog-actions spread"><label class="qnum"><span>${t('q.number')}</span><input id="qNum" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="${q.sel || ''}" aria-describedby="qHint"></label><span class="qhint" id="qHint">${t('q.mapHint')}</span><span class="qbtns"><button type="button" class="btn" id="qSkip">${t('q.skip')}</button><button type="button" class="btn primary big" id="qSubmit" ${PLAN_ISO[q.sel] ? '' : 'disabled'}>${t('q.submit')}</button></span></div>`;
       $('qNum').addEventListener('input', (e) => {
         const v = e.target.value.replace(/\D/g, '');
         if (v !== e.target.value) e.target.value = v;
         setMapSel(v ? Number(v) : null);
       });
-      $('qNum').addEventListener('keydown', (e) => { if (e.key === 'Enter' && S.quiz.sel) { e.preventDefault(); submitQuiz(false); } });
+      $('qNum').addEventListener('keydown', (e) => { if (e.key === 'Enter' && PLAN_ISO[S.quiz.sel]) { e.preventDefault(); submitQuiz(false); } });
       initMapZoom();
       $('quizTitle').focus();
     } else {
@@ -948,7 +968,7 @@
     if (q.apply) q.apply();
     const inp = $('qNum');
     if (inp && document.activeElement !== inp) inp.value = nr || '';
-    if ($('qSubmit')) $('qSubmit').disabled = !nr;
+    if ($('qSubmit')) $('qSubmit').disabled = !PLAN_ISO[nr]; // nur Nummern, die es auf der Karte gibt
     if (q.mine) pushLive();
   }
 
@@ -1092,7 +1112,7 @@
     const follow = false;
     const clampView = (v) => {
       const full = fit();
-      v.w = Math.min(full.w, Math.max(40, v.w));
+      v.w = Math.min(full.w, Math.max(20, v.w));
       v.h = v.w * (full.h / full.w);
       v.x = Math.min(MAP.w - v.w * 0.25, Math.max(-v.w * 0.75, v.x));
       v.y = Math.min(MAP.h - v.h * 0.25, Math.max(-v.h * 0.75, v.y));
@@ -1109,6 +1129,13 @@
     const toUnits = (px, py) => { const R = rect(); const v = q.view; return [v.x + ((px - R.left) / R.width) * v.w, v.y + ((py - R.top) / R.height) * v.h]; };
     /* Ausschnitt mit den anderen Geräten teilen (Mitte + Breite; die Höhe passt jedes Gerät an seinen Bildschirm an) */
     const share = () => { const v = q.view; shareView({ x: v.x + v.w / 2, y: v.y + v.h / 2, w: v.w }); };
+    // Handy gedreht: Ausschnitt an die neue Form der Karte anpassen (Mitte und Breite bleiben)
+    q.refit = () => {
+      if (!svg.isConnected) return;
+      const v = q.view, full = fit(), w = Math.min(v.w, full.w), h = w * (full.h / full.w);
+      q.view = clampView({ x: v.x + (v.w - w) / 2, y: v.y + (v.h - h) / 2, w, h });
+      apply();
+    };
     q.setView = (c) => {
       if (!svg.isConnected) return;
       const full = fit();
@@ -1283,8 +1310,8 @@
     if (locked() || !L.allGuessed(S.game)) return;
     if (S.online) { onlineReveal(); return; }
     S.game = L.reveal(S.game, DATA, Math.random);
-    save();
     playReveal();
+    save(); // nach playReveal: merkt sich auch, dass das Ergebnis noch zu sehen ist
   }
 
   /* Karten umdrehen und sortieren (S.game ist schon aufgedeckt). Online auf allen Geräten gleichzeitig. */
@@ -1711,7 +1738,7 @@
     o.myTurn = now;
     if (!now || was || !prev) return;
     say(t('say.yourTurn'));
-    if (S.game.round.phase === 'guessing' && window.innerWidth <= 600) {
+    if (S.game.round.phase === 'guessing' && S.phone) {
       setTimeout(() => { if (!S.busy && $('cards').parentNode === $('table')) $('cards').scrollIntoView({ block: 'nearest', behavior: motion() ? 'smooth' : 'auto' }); }, 120);
     }
   }
@@ -2005,6 +2032,7 @@
     if (!o.doc) { const bad = o.bad; leaveOnline(true); throw new Error(bad ? 'Version' : 'Raum nicht gefunden'); }
     S.rejoin = code;
     save();
+    $('toast').hidden = true; // alte Meldung (z. B. falscher Code) nicht über dem Raum stehen lassen
     if (showRoom) openRoom();
   }
 
@@ -2059,11 +2087,23 @@
     const mineCount = o.doc.seats.filter((x, i) => x === o.me && !o.doc.game.players[i].cpu).length;
     $('roomDone').textContent = mineCount ? t('room.done') : t('room.watch');
   }
-  function toggleSeat(id) {
+  async function toggleSeat(id) {
     const o = S.online;
     const s = o && o.doc && o.doc.seats[id];
     // eine Figur, die gerade woanders gespielt wird, nur nach Rückfrage übernehmen
-    if (s && s !== o.me && (o.present || {})[s] && !window.confirm(t('seat.confirm', { name: pName(id) }))) return;
+    if (s && s !== o.me && (o.present || {})[s]) {
+      if (!window.confirm(t('seat.confirm', { name: pName(id) }))) return;
+      // solange die Rückfrage offen war, kamen keine Neuigkeiten an: kurz nachholen, sonst wird die Übernahme als veraltet abgewiesen
+      for (let i = 0; i < 4; i++) {
+        await wait(250);
+        if (S.online !== o || !o.conn) return;
+        if (o.doc.seats[id] === o.me) return;
+        if (o.acting) continue;
+        if (await act((d) => { if (!d.seats || d.seats[id] === undefined || d.game.players[id].cpu) return null; d.seats[id] = o.me; return d; })) return;
+      }
+      if (S.online === o) toast(t('online.retry'), true);
+      return;
+    }
     act((d) => {
       if (!d.seats || d.seats[id] === undefined || d.game.players[id].cpu) return null;
       d.seats[id] = d.seats[id] === o.me ? null : o.me;
@@ -2249,7 +2289,7 @@
       if (/^[1-9]$/.test(e.key) && S.sel && Number(e.key) <= S.game.options.cards) pickRank(Number(e.key));
     });
     let raf = 0;
-    const relayout = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (S.screen === 'game' && S.game) sizeBoard(); }); };
+    const relayout = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (S.screen === 'game' && S.game) sizeBoard(); if (S.quiz && S.quiz.refit) S.quiz.refit(); }); };
     if (window.ResizeObserver) new ResizeObserver(relayout).observe($('game')); else window.addEventListener('resize', relayout);
   }
 
@@ -2294,6 +2334,11 @@
     S.game = saved && L.isValidState(saved.game, DATA) ? saved.game : null;
     S.screen = saved && saved.screen === 'game' && S.game ? 'game' : 'setup';
     S.rejoin = saved && saved.online && OL.validCode(String(saved.online.code)) ? saved.online.code : null;
+    // Ergebnis der Runde wieder anzeigen, wenn die Figuren noch nicht gezogen sind
+    if (S.screen === 'game' && saved.results === true && S.game.round.phase === 'revealed' && Array.isArray(S.game.round.startPos) && S.game.round.hurdles.every((x) => x.correct === null)) {
+      S.results = true;
+      S.shown = S.game.round.startPos.slice();
+    }
     // Ergebnis einer Hürdenfrage wieder anzeigen (damit „doch richtig“ nach dem Neuladen noch geht)
     const q = saved && saved.quiz;
     const last = S.game && S.game.round.hurdles.filter((x) => x.correct !== null && !x.free).pop();

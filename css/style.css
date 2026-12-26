@@ -17,7 +17,7 @@ button:disabled{cursor:default}
 [hidden]{display:none!important}
 .muted{color:var(--muted);font-size:15px}
 
-.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.app{height:100%;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 
 /* header */
 .top{display:flex;align-items:center;gap:12px 20px;padding:10px max(16px,1.6vw);color:#fff;flex-wrap:wrap}
@@ -94,7 +94,7 @@ button:disabled{cursor:default}
 .slot .empty{width:clamp(36px,calc(var(--cw) * .26),46px);height:clamp(36px,calc(var(--cw) * .26),46px);border-radius:50%;border:2.5px dashed #a9bad3;background:var(--paper)}
 .card:not(:disabled) .slot .empty{border-color:var(--pc)}
 .slot .tok{width:clamp(38px,calc(var(--cw) * .28),56px);height:clamp(38px,calc(var(--cw) * .28),56px);font-size:clamp(19px,calc(var(--cw) * .14),29px);border:3px solid #fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 3px 6px rgba(0,0,0,.3);animation:drop .3s cubic-bezier(.3,1.5,.6,1)}
-.slot .tok.ghost{opacity:.5;animation:none}
+.slot .tok.ghost{opacity:.5;animation:none;min-height:0;padding:0;border-radius:50%;border-color:#fff}
 .vdw{display:contents}
 .slot .who{font-size:14px;font-weight:800;background:#fff;border-radius:999px;padding:0 8px;box-shadow:0 1px 3px rgba(0,0,0,.2);max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .verdict{position:absolute;top:-6px;left:calc(50% + 22px);font:700 15px/1 var(--display);padding:5px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25);animation:pop .35s cubic-bezier(.3,1.6,.6,1) both}
@@ -221,6 +221,7 @@ legend{font-weight:800;margin-bottom:8px;padding:0}
 .qmap .mk{cursor:pointer}
 .qmap .mk.chosen .dot{fill:var(--navy);stroke:#fff;stroke-width:3}
 .qmap .mk.chosen text{fill:#fff;display:inline}
+.qmap .mk.chosen{pointer-events:none} /* Nachbarn darunter bleiben antippbar */
 .qmap .mk.right .dot{fill:#16794a;stroke:#fff;stroke-width:3}
 .qmap .mk.right text{fill:#fff;display:inline}
 .qmap .mk.wrong .dot{fill:#d7263d;stroke:#fff;stroke-width:3}
@@ -289,7 +290,7 @@ legend{font-weight:800;margin-bottom:8px;padding:0}
 .rows.narrow .slot .verdict{right:-8px;top:-6px;transform:none;font-size:12px;padding:3px 5px;z-index:3}
 
 /* phones */
-@media (max-width:600px){
+@media (max-width:479.98px),(max-width:600px) and (orientation:portrait),(max-width:600px) and (min-height:500.02px){
   .top{padding:8px 16px}
   .brand{font-size:22px}
   .cat{order:3;flex-basis:100%;justify-content:flex-start}
@@ -345,7 +346,7 @@ legend .muted{font-weight:700;margin-left:6px}
 .catchip .hard{display:block;font-size:11px;font-weight:800;color:#8a5a00;letter-spacing:.02em;text-transform:uppercase}
 .rows.narrow .band{font-size:0;padding:0;width:7px}
 @media (max-width:900px){.fan{display:none}}
-@media (max-width:600px){
+@media (max-width:479.98px),(max-width:600px) and (orientation:portrait),(max-width:600px) and (min-height:500.02px){
   .game{display:flex;flex-direction:column}
   .game>*{flex:none}
 }
@@ -390,7 +391,7 @@ legend .muted{font-weight:700;margin-left:6px}
 .seatname input:focus{border-color:var(--navy);outline:0}
 .netbanner{position:fixed;left:0;right:0;top:0;z-index:61;padding:calc(8px + env(safe-area-inset-top,0px)) 16px 8px;background:#b3261e;color:#fff;font-weight:800;text-align:center}
 .qwatch{flex-wrap:wrap}
-@media (max-width:600px){
+@media (max-width:479.98px),(max-width:600px) and (orientation:portrait),(max-width:600px) and (min-height:500.02px){
   .table.below.guess .cards{order:-1}
   .players{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;-webkit-overflow-scrolling:touch}
   .top-actions{width:100%;gap:6px}
@@ -412,7 +413,7 @@ legend .muted{font-weight:700;margin-left:6px}
 .name select,.name input{min-height:44px}
 .name select{background:#e7eef8;color:var(--navy);border:0;border-radius:10px;margin-left:6px;padding:0 8px;font-weight:800}
 .name.is-cpu{background:#fff;border-style:solid}
-@media (max-width:600px){.tag.cpu .lv{display:none}}
+@media (max-width:479.98px),(max-width:600px) and (orientation:portrait),(max-width:600px) and (min-height:500.02px){.tag.cpu .lv{display:none}}
 .names{margin-bottom:6px}.names-tip{margin:0 0 16px}
 /* Startbildschirm: Mitspieler untereinander, + Spieler / + Computer */
 .names{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;max-width:560px}
@@ -468,3 +469,226 @@ legend .muted{font-weight:700;margin-left:6px}
 .setup-actions #poolInfo{align-self:flex-end}
 #joinForm{margin-top:10px;max-width:560px}
 #joinForm[hidden]{display:none}
+
+/* lange Namen ohne Leerzeichen umbrechen */
+.qkicker,.qres,.hint,.who-t{overflow-wrap:anywhere}
+
+/* Handy hochkant: Karte in der Hürdenfrage behält ihre Höhe (schrumpfte auf 4 Zoll auf 0) */
+@media (max-width:479.98px),(max-width:600px) and (orientation:portrait),(max-width:600px) and (min-height:500.02px){
+  .overlay{padding:10px}
+  .dialog.quiz{padding:14px;gap:10px}
+  .dialog.quiz .qmap{flex:none;aspect-ratio:auto;height:36vh;max-height:none}
+  .dialog.quiz .qhint{display:none}
+  .dialog.quiz .dialog-actions{margin:0 -14px -14px;padding:6px 14px 14px;position:sticky;bottom:-14px;background:var(--paper)}
+  .dialog.quiz .qres{font-size:15px;line-height:1.3;padding:8px 12px}
+  .dialog.quiz .dialog-actions.result{flex-wrap:nowrap}
+  .dialog.quiz .dialog-actions.result .btn{padding:4px 12px;font-size:16px;line-height:1.15}
+  .dialog.quiz h2{font-size:22px;gap:4px 8px}
+  .qhead .tok{width:36px;height:36px;font-size:17px}
+  .qbtns{flex:1 1 100%}
+  .qbtns .btn{flex:1 1 0;padding:0 8px}
+}
+
+/* ---------- Handy im Querformat (ab 4 Zoll, z. B. 568×320, mit Browserleiste ab etwa 235 Höhe) ----------
+   Links groß die Karten bzw. der Spielplan, rechts Spielstand und Aktionen am Daumen.
+   Gleiche Bedingung wie QUER in js/app.js; die Hochkant-Regeln oben (max-width:600px) sind genau das Gegenstück. */
+@media (orientation:landscape) and (min-width:480px) and (max-width:1000px) and (max-height:500px){
+  .top{padding:4px 8px;gap:4px 8px;flex-wrap:nowrap;min-height:40px}
+  .brand{gap:6px;font-size:20px}
+  .brand svg{width:26px;height:26px}
+  .cat{flex:1 1 0;min-width:0;flex-wrap:nowrap;gap:6px;justify-content:flex-start;font-size:12px;line-height:1.15}
+  .cat b{font-size:15px;line-height:1.05;flex:0 1 auto;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:anywhere}
+  .cat .r1{display:none}
+  .hic{width:20px;height:20px}
+  .top-actions{gap:5px;flex:none}
+  .brand:has(~.top-actions:not([hidden])) span{display:none}
+  .top-actions:not([hidden])~.langs{display:none}
+  .round{font-size:13px;margin:0}
+  .top-actions .ghost{position:relative;min-height:32px;padding:0 8px;border-radius:9px;font-size:13px;white-space:nowrap}
+  .top-actions .ghost::after{content:"";position:absolute;inset:-6px -2px} /* Trefferfläche 44 hoch */
+  .room-b{gap:5px}
+  .lang{height:32px}
+  .lang::after{inset:-6px -2px}
+
+  .game,.setup{margin:0 6px 6px;border-radius:14px}
+  .game{grid-template-columns:minmax(0,1fr) clamp(204px,34%,290px);grid-template-rows:auto minmax(0,1fr);gap:6px 8px;padding:6px;overflow:hidden}
+  .table{grid-column:1;grid-row:1/3;position:relative;min-height:0;overflow:hidden}
+  .players{grid-column:2;grid-row:1;gap:4px;flex-wrap:wrap;overflow:visible;align-self:stretch}
+  .tray{grid-column:2;grid-row:2;min-height:0;border-radius:12px;padding:7px 8px;gap:6px;box-shadow:0 3px 8px rgba(15,44,99,.16);overflow-y:auto;position:static}
+
+  .pl{flex:1 1 calc(50% - 2px);gap:4px;padding:1px 6px 1px 2px;border-width:2px;font-size:12px;line-height:1.2}
+  .pl.cur{transform:none;box-shadow:0 1px 4px rgba(15,44,99,.2)}
+  .pl .tok{width:19px;height:19px;font-size:11px}
+  .pn{flex:1 1 0;max-width:none}
+  .pl .now,.pl .tag:not(.you),.ps small{display:none}
+  .pl .tag.you{font-size:10px;padding:0 4px}
+  .ps{font-size:15px}
+  .pl .gain,.pl.win .tag.you{display:none}
+
+  /* Tippen: Text oben, darunter die Plättchen in zwei Reihen, Zurücknehmen in der freien Ecke */
+  .tray{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+  .turn{flex:0 0 auto;gap:7px;align-items:flex-start}
+  .turn .tok{width:26px;height:26px;font-size:14px}
+  .who-t{font-size:16px;line-height:1.1;overflow-wrap:break-word}
+  .hint{font-size:13px;line-height:1.2}
+  .ranks{flex:0 0 auto;gap:3px;align-items:stretch;margin-top:auto}
+  .rank-cap{order:-1;font-size:11px;line-height:1.1}
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .tile{width:auto;height:44px;border-radius:10px;font-size:22px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2)}
+  .acts{margin:auto 0 0;flex:0 0 auto;gap:6px;flex-wrap:nowrap}
+  .acts:empty{display:none}
+  .acts .btn{flex:1 1 0;min-height:44px;padding:2px 8px;font-size:14px;line-height:1.1;border-radius:11px}
+  .acts .btn.primary{font-size:16px}
+  .tray>.ranks~.acts{position:sticky;bottom:0;align-self:flex-end;width:calc((100% - 10px) / 3);height:44px;margin:-50px 0 0;pointer-events:none}
+  .tray>.ranks~.acts>*{pointer-events:auto}
+  .acts #btnUndo{font-size:0;padding:0;flex:0 0 48px}
+  .ranks~.acts #btnUndo{flex:1 1 0}
+  .acts #btnUndo::before{content:"";display:inline-block;width:24px;height:24px;vertical-align:middle;background:currentColor;-webkit-mask:var(--undo) center/contain no-repeat;mask:var(--undo) center/contain no-repeat;--undo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 4 4 8.5 8.5 13M4.5 8.5H14a5.5 5.5 0 0 1 0 11H8'/%3E%3C/svg%3E")}
+  .tray .acts.start{order:2}
+  .tray>.turn~.acts{position:sticky;bottom:0;z-index:1}
+  .tray>.ranks~.acts{z-index:2}
+
+  .res{flex:1 1 auto;gap:4px;align-content:flex-start}
+  .rc{flex:1 1 calc(50% - 2px);gap:4px;padding:2px 6px 2px 2px;border-radius:9px;font-size:12px}
+  .rc .tok{width:20px;height:20px;font-size:11px}
+  .rc b{flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rc .vw{display:none}
+  .rc .verdict{font-size:12px;padding:3px 6px}
+  .refnote{display:none;font-size:12px;white-space:normal;line-height:1.15}
+  .res~.acts{position:sticky;bottom:0}
+
+  /* Karten als Zeilen über die ganze linke Fläche; der Spielplan kommt wieder, sobald sie weg sind */
+  .table.cover .board{visibility:hidden}
+  .table.cover .cards{position:absolute;inset:0;margin:auto;z-index:2;align-content:center}
+  .cards.rows .card.sel{transform:none}
+  .cards.rows .card.sel .face{box-shadow:inset 0 0 0 3px var(--pc)}
+  .rows .cname{font-size:clamp(15px,calc(var(--rh) * .34),22px)}
+  .rows .bname{font-size:clamp(13px,calc(var(--rh) * .28),19px);line-height:1.05}
+  .cards.rows .face{border-radius:11px;padding-right:calc(var(--rh) * .72 + 20px)}
+  .cards.rows .back{padding-right:calc(var(--rh) * .72 + 54px);gap:8px}
+  .rows .slot{right:8px}
+  .rows .slot .tok,.rows .slot .empty{width:min(calc(var(--rh) * .72),46px);height:min(calc(var(--rh) * .72),46px);font-size:min(calc(var(--rh) * .42),24px);border-width:2px}
+  .cards.rows .slot .verdict{right:calc(100% + 5px);top:50%;transform:translateY(-50%);font-size:14px;padding:4px 7px}
+  .rows .rk{width:min(calc(var(--rh) * .7),40px);height:min(calc(var(--rh) * .7),40px);font-size:min(calc(var(--rh) * .4),22px)}
+  /* Zahl oben, Einheit klein darunter: so bleibt Platz für lange Ländernamen */
+  .rows .back .val{display:flex;flex-direction:column;align-items:flex-end;font-size:clamp(14px,calc(var(--rh) * .34),20px)}
+  .rows .back .val small{font-size:10.5px;line-height:1.05;margin:0}
+  .rows .bar{right:calc(var(--rh) * .72 + 60px);bottom:4px}
+  .rows:not(.narrow) .band{font-size:clamp(7.5px,calc(var(--rh) * .14),11px);letter-spacing:-.01em;padding:1px 3px}
+
+  .wheel .wlabel{display:none}
+  .wheel.side{top:auto;bottom:0;transform:none}
+  .piece{border-width:1.5px;box-shadow:0 0 0 1px rgba(16,33,63,.6)}
+  .bzoom{gap:4px}
+  .bzoom .btn{min-height:34px;min-width:34px;padding:0 6px;border-radius:10px;font-size:18px}
+  .bzoom .btn[data-bz="all"]{font-size:12px}
+
+  /* Startbildschirm: Einstellungen links, Startknöpfe rechts immer sichtbar */
+  .setup{padding:8px}
+  .box{display:block;min-height:0;max-width:none}
+  .fan,h1{display:none}
+  .box-text{display:grid;grid-template-columns:minmax(0,1fr) clamp(176px,30%,240px);column-gap:14px;align-items:start;margin:0;padding:12px;border-radius:14px}
+  .box-text>*{grid-column:1}
+  .setup-actions{grid-column:2;grid-row:1/20;position:sticky;top:0;bottom:auto;margin:0;padding:0;gap:7px;box-shadow:none;border-radius:0;max-width:none}
+  .setup-actions .btn.big{min-height:44px;padding:4px 10px;font-size:15px;line-height:1.1}
+  .setup-actions #poolInfo{align-self:auto;font-size:12px;line-height:1.2}
+  .btn.add span{font-size:16px}
+  #joinForm{grid-row:1;margin:0 0 12px;padding:8px 10px}
+  .join-row{gap:6px}
+  .join-row .btn{min-height:44px;padding:0 12px;font-size:15px}
+  .join-row input{min-height:44px;flex-basis:6em}
+  .catgrid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}
+  .catchip{font-size:13px;min-height:44px}
+  .catchip .cicon{width:30px;height:30px}
+
+  /* Dialoge nutzen die ganze Höhe, Knöpfe bleiben unten stehen */
+  .overlay{padding:6px max(6px,env(safe-area-inset-right,0px)) max(6px,env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
+  .dialog{max-height:100%;padding:12px 16px;border-radius:14px}
+  .dialog h2{font-size:21px;margin-bottom:8px}
+  .overlay:not(#quiz) .dialog-actions{position:sticky;bottom:-12px;margin:10px -16px -12px;padding:8px 16px 10px;background:var(--paper)}
+  .dialog .btn{min-height:44px;font-size:15px;padding:0 14px}
+  .roomcode b{font-size:32px}
+  .seats-t{margin:8px 0 6px;font-size:17px}
+
+  /* Hürdenfrage: Karte links über die ganze Höhe, Frage und Antwort rechts */
+  .dialog.quiz{width:100%;max-width:none;max-height:100%;padding:10px 12px;gap:8px;align-self:start}
+  .dialog.quiz.qm{display:grid;height:100%;padding:6px;gap:6px 8px;grid-template-columns:minmax(0,1fr) clamp(176px,32%,270px);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+  .qm>*{grid-column:2}
+  .qm .qmap{grid-column:1;grid-row:1/4;width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:10px}
+  .qhead{gap:8px;align-items:flex-start}
+  .qhead .tok{width:26px;height:26px;font-size:14px}
+  .qkicker{font-size:11px;line-height:1.15}
+  .dialog.quiz h2{font-size:18px;gap:3px 6px;line-height:1.1}
+  .qm .ic.qic{display:none}
+  .qm .dialog-actions{margin:0;gap:6px;align-self:end;grid-row:3}
+  .qm .dialog-actions.spread{justify-content:flex-start}
+  .qm .qhint,.qm .qnum:has(~.qwatch){display:none}
+  .qm .qwatch{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;width:100%;font-size:13px;line-height:1.2}
+  .qm .qwatch .btn{grid-column:1/3;padding:4px 8px;font-size:13px;line-height:1.15}
+  .qnum{font-size:14px}
+  .qnum input{min-height:44px;width:70px;font-size:20px;border-radius:10px}
+  .qm .qbtns{flex:1 1 100%;flex-direction:row-reverse;flex-wrap:nowrap;gap:6px}
+  .qm .qbtns .btn{flex:1 1 0;padding:2px 6px;line-height:1.1;font-size:14px}
+  .qres{font-size:14px;line-height:1.25;padding:7px 10px;border-radius:10px}
+  .qm .qres{grid-row:2;align-self:start;max-height:100%;overflow:auto}
+  .qm .dialog-actions.result{flex-wrap:nowrap;align-items:stretch}
+  .qm .dialog-actions.result>span{display:flex;flex:1.35 1 0}
+  .qm .dialog-actions.result #qOverride{font-size:12.5px;padding:2px 4px}
+  .qm .dialog-actions.result .btn{flex:1 1 0;padding:2px 8px;line-height:1.1;font-size:14px}
+  .qm .dialog-actions.result>span:empty{display:none}
+  .qform{display:block}
+  .qform input{min-height:44px;font-size:18px;border-radius:10px}
+  .qform .dialog-actions{margin-top:8px}
+  .qmap .zoom{left:6px;bottom:6px;gap:4px}
+  .qmap .zoom .btn{min-height:40px;min-width:40px;padding:0 8px;font-size:18px}
+  .qmap .zoom .btn[data-z="all"]{font-size:12px}
+
+  .toast{left:calc(12px + env(safe-area-inset-left,0px));transform:none;max-width:55%;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:8px 14px;font-size:14px}
+  #quiz:not([hidden])~.toast{bottom:calc(60px + env(safe-area-inset-bottom,0px))} /* über den Zoomknöpfen */
+  .netbanner{padding-top:4px;padding-bottom:4px;font-size:13px}
+}
+/* kleine Handys: Plättchen in einer Reihe, Zurücknehmen oben rechts in der Leiste */
+@media (orientation:landscape) and (min-width:480px) and (max-width:1000px) and (max-height:359px){
+  .game{grid-template-columns:minmax(0,1fr) clamp(226px,34%,290px)}
+  .tray{position:relative}
+  .tiles{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+  .tray>.ranks~.acts{position:absolute;z-index:2;right:6px;top:6px;bottom:auto;width:44px;height:38px;margin:0}
+  .tray:has(.ranks~.acts #btnUndo) .turn{padding-right:46px}
+  .cards.rows .bname{font-size:clamp(12px,calc(var(--rh) * .26),19px);line-height:1}
+  .rows.narrow .back .val small{font-size:9.5px;white-space:normal;text-align:right;max-width:58px}
+  .ranks~.acts .btn{min-height:38px}
+  .qm .qhead .tok{display:none}
+  .dialog.quiz.qm h2{font-size:16px}
+  .qm .qres{font-size:13px;line-height:1.2}
+  .qm .dialog-actions.result>span{flex-grow:1.5}
+  .qm .dialog-actions.result .btn{padding:2px 4px}
+  .qm .dialog-actions.result #qOverride{font-size:12px}
+}
+/* sehr flach (kleines Handy mit Browserleiste): Spielstand in einer Zeile ohne Namen */
+@media (orientation:landscape) and (min-width:480px) and (max-width:1000px) and (max-height:299px){
+  .top{min-height:36px;padding:2px 8px}
+  .cat b{font-size:14px}
+  .pl{flex:1 1 0;justify-content:center;padding:0 3px 0 1px}
+  .pl .pn,.pl .tag.you{display:none}
+  .hint{font-size:12px}
+  .turn>.tok{display:none}
+  .qkicker{display:none}
+  .qm .qres{font-size:12px;line-height:1.15;padding:4px 8px}
+  .rc{padding-top:1px;padding-bottom:1px}
+  .rows .val .un{display:none} /* die Kategorie steht in der Kopfzeile */
+}
+@media (orientation:landscape) and (min-width:700px) and (max-width:1000px) and (max-height:500px){
+  .refnote{display:flex}
+  .top-actions:not([hidden])~.langs{display:flex}
+}
+@media (orientation:landscape) and (min-width:900px) and (max-width:1000px) and (max-height:500px){
+  .cat .r1{display:block;white-space:normal;flex:0 1 auto}
+  .cat:has(~.top-actions #btnRoom:not([hidden])) .r1{display:none}
+}
+/* Bildschirmtastatur offen (Android verkleinert die Seite): Frage lässt sich scrollen */
+@media (orientation:landscape) and (min-width:480px) and (max-width:1000px) and (max-height:200px){
+  .dialog.quiz.qm{overflow:auto;grid-template-rows:auto auto auto}
+  .dialog.quiz.qm .qmap{height:calc(100dvh - 24px);position:sticky;top:0}
+  .dialog.quiz h2{font-size:15px}
+  .qhead .tok{display:none}
+}
